@@ -13,7 +13,7 @@ const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
 const strNull = z.preprocess(emptyToNull, z.string().nullable());
 
 const schema = z.object({
-  id: z.string().min(1),
+  id: z.string().optional(),
   nome: z.string().trim().min(1, "Informe o nome"),
   cpf: strNull,
   rg: strNull,
@@ -36,6 +36,49 @@ const schema = z.object({
   status: z.enum(["ativo", "ex_cliente"]),
 });
 
+function dadosCliente(d: z.infer<typeof schema>) {
+  return {
+    nome: d.nome,
+    cpf: d.cpf,
+    rg: d.rg,
+    email: d.email,
+    telefone: d.telefone,
+    cep: d.cep,
+    logradouro: d.logradouro,
+    numero: d.numero,
+    complemento: d.complemento,
+    bairro: d.bairro,
+    cidade: d.cidade,
+    estado: d.estado,
+    cnhNumero: d.cnhNumero,
+    cnhValidade: d.cnhValidade ? parseDateOnly(d.cnhValidade) : null,
+    dataNascimento: d.dataNascimento ? parseDateOnly(d.dataNascimento) : null,
+    ref1Nome: d.ref1Nome,
+    ref1Telefone: d.ref1Telefone,
+    ref2Nome: d.ref2Nome,
+    ref2Telefone: d.ref2Telefone,
+    status: d.status,
+  };
+}
+
+/** Cadastro completo de cliente, fora de uma locação. */
+export async function createCliente(
+  _prev: ClienteFormState,
+  formData: FormData,
+): Promise<ClienteFormState> {
+  const usuario = await requireStaff();
+  const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  }
+  await prisma.cliente.create({
+    data: { locadoraId: usuario.locadoraId, ...dadosCliente(parsed.data) },
+  });
+  revalidatePath("/clientes");
+  revalidatePath("/locacoes");
+  return { ok: true };
+}
+
 export async function updateCliente(
   _prev: ClienteFormState,
   formData: FormData,
@@ -48,30 +91,10 @@ export async function updateCliente(
   }
   const d = parsed.data;
 
+  if (!d.id) return { error: "Cliente inválido" };
   await prisma.cliente.updateMany({
     where: { id: d.id, locadoraId: usuario.locadoraId },
-    data: {
-      nome: d.nome,
-      cpf: d.cpf,
-      rg: d.rg,
-      email: d.email,
-      telefone: d.telefone,
-      cep: d.cep,
-      logradouro: d.logradouro,
-      numero: d.numero,
-      complemento: d.complemento,
-      bairro: d.bairro,
-      cidade: d.cidade,
-      estado: d.estado,
-      cnhNumero: d.cnhNumero,
-      cnhValidade: d.cnhValidade ? parseDateOnly(d.cnhValidade) : null,
-      dataNascimento: d.dataNascimento ? parseDateOnly(d.dataNascimento) : null,
-      ref1Nome: d.ref1Nome,
-      ref1Telefone: d.ref1Telefone,
-      ref2Nome: d.ref2Nome,
-      ref2Telefone: d.ref2Telefone,
-      status: d.status,
-    },
+    data: dadosCliente(d),
   });
 
   revalidatePath("/clientes");

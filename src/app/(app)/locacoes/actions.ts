@@ -236,6 +236,25 @@ export async function createLocacao(
         },
       });
 
+      // Primeira parcela do aluguel, paga no ato do início da locação.
+      if (d.valorAluguel > 0) {
+        const paga = d.status === "ativa";
+        await tx.transacao.create({
+          data: {
+            locadoraId: usuario.locadoraId,
+            locacaoId: nova.id,
+            veiculoId: d.veiculoId,
+            tipo: "entrada",
+            categoria: "aluguel",
+            valor: d.valorAluguel,
+            dataVencimento: dataInicio,
+            dataPagamento: paga ? dataInicio : null,
+            status: paga ? "pago" : "pendente",
+            observacao: "Primeiro aluguel (início da locação)",
+          },
+        });
+      }
+
       await sincronizarCaucao(
         tx,
         usuario.locadoraId,

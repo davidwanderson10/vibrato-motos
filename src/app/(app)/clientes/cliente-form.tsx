@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil } from "lucide-react";
-import { updateCliente, type ClienteFormState } from "./actions";
+import { Pencil, Plus } from "lucide-react";
+import { createCliente, updateCliente, type ClienteFormState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Field } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -32,6 +32,30 @@ export interface ClienteDTO {
   status: string;
 }
 
+const VAZIO: ClienteDTO = {
+  id: "",
+  nome: "",
+  cpf: null,
+  rg: null,
+  email: null,
+  telefone: null,
+  cep: null,
+  logradouro: null,
+  numero: null,
+  complemento: null,
+  bairro: null,
+  cidade: null,
+  estado: null,
+  cnhNumero: null,
+  cnhValidade: null,
+  dataNascimento: null,
+  ref1Nome: null,
+  ref1Telefone: null,
+  ref2Nome: null,
+  ref2Telefone: null,
+  status: "ativo",
+};
+
 function ClienteForm({
   cliente,
   onDone,
@@ -43,7 +67,7 @@ function ClienteForm({
   const [state, formAction, pending] = useActionState<
     ClienteFormState,
     FormData
-  >(updateCliente, undefined);
+  >(cliente.id ? updateCliente : createCliente, undefined);
 
   useEffect(() => {
     if (state?.ok) {
@@ -56,7 +80,7 @@ function ClienteForm({
 
   return (
     <form action={formAction}>
-      <input type="hidden" name="id" value={c.id} />
+      {c.id && <input type="hidden" name="id" value={c.id} />}
 
       <Field label="Nome" htmlFor="nome">
         <Input id="nome" name="nome" required defaultValue={c.nome} />
@@ -221,6 +245,25 @@ export function EditarClienteButton({
         wide
       >
         <ClienteForm cliente={cliente} onDone={() => setOpen(false)} />
+      </Modal>
+    </>
+  );
+}
+
+export function NovoClienteButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <Plus className="h-4 w-4" /> Novo cliente
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Novo cliente"
+        wide
+      >
+        {open && <ClienteForm cliente={VAZIO} onDone={() => setOpen(false)} />}
       </Modal>
     </>
   );

@@ -11,7 +11,7 @@ import { clienteStatusLabel } from "@/lib/enums";
 import { chaveDia } from "@/lib/pagamentos";
 import { formatDate } from "@/lib/utils";
 import { ViewButton } from "@/components/ui/view-button";
-import { EditarClienteButton, type ClienteDTO } from "./cliente-form";
+import { EditarClienteButton, NovoClienteButton, type ClienteDTO } from "./cliente-form";
 
 type SP = { status?: string; q?: string };
 
@@ -54,7 +54,8 @@ export default async function ClientesPage({
     <>
       <PageHeader
         title="Clientes"
-        subtitle="Locatários cadastrados (o cadastro é feito ao criar uma locação)"
+        subtitle="Locatários cadastrados"
+        action={<NovoClienteButton />}
       />
 
       <form className="mb-4 flex flex-wrap items-end gap-3">
@@ -77,8 +78,7 @@ export default async function ClientesPage({
 
       {clientes.length === 0 ? (
         <EmptyState>
-          Nenhum cliente encontrado. Clientes são cadastrados automaticamente ao
-          criar uma locação.
+          Nenhum cliente encontrado. Use "Novo cliente" para cadastrar.
         </EmptyState>
       ) : (
         <Table>
