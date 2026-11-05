@@ -79,7 +79,11 @@ export default async function FinancasPage({
     locadoraId: loc,
     ...escopo,
     ...motoFilter,
-    dataVencimento: periodoWhere,
+    // Mesmo critério dos indicadores: pago => data de pagamento; demais => vencimento.
+    OR: [
+      { status: "pago", dataPagamento: periodoWhere },
+      { status: { not: "pago" }, dataVencimento: periodoWhere },
+    ],
   };
   if (sp.tipo === "entrada" || sp.tipo === "saida") where.tipo = sp.tipo;
   if (["pendente", "pago", "cancelado"].includes(sp.status ?? ""))
