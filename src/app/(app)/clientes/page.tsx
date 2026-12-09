@@ -78,7 +78,7 @@ export default async function ClientesPage({
 
       {clientes.length === 0 ? (
         <EmptyState>
-          Nenhum cliente encontrado. Use "Novo cliente" para cadastrar.
+          Nenhum cliente encontrado. Use &ldquo;Novo cliente&rdquo; para cadastrar.
         </EmptyState>
       ) : (
         <Table>

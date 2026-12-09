@@ -19,8 +19,10 @@ import {
   NovaManutencaoButton,
   EditarManutencaoButton,
   type ManutencaoDTO,
+  OpcoesAgrupadas,
   type Opcao,
 } from "./manutencao-form";
+import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
 import { DeleteManutencaoButton } from "./delete-manutencao";
 
 type SP = { veiculo?: string; status?: string };
@@ -53,7 +55,7 @@ export default async function ManutencoesPage({
     }),
     prisma.veiculo.findMany({
       where: { locadoraId: loc },
-      select: { id: true, placa: true, marca: true, modelo: true },
+      select: motoInfoSelect,
       orderBy: { placa: "asc" },
     }),
     prisma.contaBancaria.findMany({
@@ -84,9 +86,23 @@ export default async function ManutencoesPage({
     );
   }
 
-  const veiculoLabel = (v: { placa: string; marca: string | null; modelo: string | null }) =>
-    `${v.placa} · ${[v.marca, v.modelo].filter(Boolean).join(" ") || "veículo"}`;
-  const veiculoOpts: Opcao[] = veiculos.map((v) => ({ id: v.id, label: veiculoLabel(v) }));
+  // Motos agrupadas por dono (próprias primeiro), com o locatário atual no rótulo.
+  const veiculoOpts: Opcao[] = veiculos
+    .map(toMotoOpt)
+    .map((m) => ({
+      id: m.id,
+      label: [m.placa, m.modelo ?? "veículo", m.locatario].filter(Boolean).join(" · "),
+      grupo: m.propria ? "Próprias" : `Investidor: ${m.dono}`,
+    }))
+    .sort((a, b) =>
+      a.grupo === b.grupo
+        ? 0
+        : a.grupo === "Próprias"
+          ? -1
+          : b.grupo === "Próprias"
+            ? 1
+            : a.grupo.localeCompare(b.grupo),
+    );
   const contaOpts: Opcao[] = contas.map((c) => ({ id: c.id, label: c.banco }));
 
   const exportQs = new URLSearchParams();
@@ -114,13 +130,9 @@ export default async function ManutencoesPage({
 
       {/* Filtros */}
       <form className="mb-4 flex flex-wrap items-end gap-3">
-        <Select name="veiculo" defaultValue={sp.veiculo ?? ""} className="sm:w-56">
+        <Select name="veiculo" defaultValue={sp.veiculo ?? ""} className="sm:w-80">
           <option value="">Todas as motos</option>
-          {veiculos.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.placa}
-            </option>
-          ))}
+          <OpcoesAgrupadas opcoes={veiculoOpts} />
         </Select>
         <Select name="status" defaultValue={sp.status ?? ""} className="sm:w-44">
           <option value="">Todos os status</option>

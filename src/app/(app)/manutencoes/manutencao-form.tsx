@@ -14,9 +14,43 @@ import { Modal } from "@/components/ui/modal";
 import { formaPagamentoLabel } from "@/lib/enums";
 import { compressToFileList } from "@/lib/compress-image";
 
+/** Renderiza <option>s, agrupando em <optgroup> quando houver `grupo`. */
+export function OpcoesAgrupadas({ opcoes }: { opcoes: Opcao[] }) {
+  const grupos = new Map<string, Opcao[]>();
+  for (const o of opcoes) {
+    const g = o.grupo ?? "";
+    grupos.set(g, [...(grupos.get(g) ?? []), o]);
+  }
+  if (grupos.size <= 1)
+    return (
+      <>
+        {opcoes.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </>
+    );
+  return (
+    <>
+      {[...grupos.entries()].map(([g, os]) => (
+        <optgroup key={g} label={g || "Outras"}>
+          {os.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
 export interface Opcao {
   id: string;
   label: string;
+  /** Agrupa as opções (ex.: dono da moto). */
+  grupo?: string;
 }
 
 export interface ManutencaoDTO {
@@ -137,11 +171,7 @@ function ManutencaoForm({
             <option value="" disabled>
               Selecione...
             </option>
-            {veiculos.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
+            <OpcoesAgrupadas opcoes={veiculos} />
           </Select>
         </Field>
         <Field label="Data do serviço" htmlFor="data">

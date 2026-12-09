@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle, StatCard } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, Thead, Th, Tr, Td } from "@/components/ui/table";
-import { MotoFilter } from "@/components/moto-filter";
+import { MotoFilter, DonoTag } from "@/components/moto-filter";
+import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
 import { formatBRL } from "@/lib/utils";
 import { veiculoStatusLabel } from "@/lib/enums";
 import { EntradasChart, type PontoMes } from "./entradas-chart";
@@ -40,11 +41,13 @@ export default async function DashboardPage({
   const filtroPorVeic = motosSel.length ? { veiculoId: { in: motosSel } } : {};
 
   // Motos do usuário para os chips de filtro (sem aplicar a seleção).
-  const motosAll = await prisma.veiculo.findMany({
-    where: { locadoraId: loc, ...escopoV },
-    select: { id: true, placa: true },
-    orderBy: { placa: "asc" },
-  });
+  const motosAll = (
+    await prisma.veiculo.findMany({
+      where: { locadoraId: loc, ...escopoV },
+      select: motoInfoSelect,
+      orderBy: { placa: "asc" },
+    })
+  ).map(toMotoOpt);
 
   const [veiculos, locAtivas, locEncerradas, movimentos, equipe] =
     await Promise.all([
@@ -109,7 +112,7 @@ export default async function DashboardPage({
   const resultadoPorVeiculo = baseV
     .map((v) => {
       const s = somaV.get(v.id) ?? { receita: 0, despesa: 0 };
-      return { id: v.id, placa: v.placa, lucro: s.receita - s.despesa, receita: s.receita, despesa: s.despesa };
+      return { id: v.id, placa: v.placa, dono: v.dono, propria: v.propria, lucro: s.receita - s.despesa, receita: s.receita, despesa: s.despesa };
     })
     .sort((a, b) => b.lucro - a.lucro);
 
@@ -192,7 +195,14 @@ export default async function DashboardPage({
             <tbody>
               {resultadoPorVeiculo.map((r) => (
                 <Tr key={r.id}>
-                  <Td className="font-medium">{r.placa}</Td>
+                  <Td className="font-medium">
+                    <span className="flex items-center gap-2">
+                      {r.placa}
+                      {!investidor && r.dono && (
+                        <DonoTag dono={r.dono} propria={r.propria} />
+                      )}
+                    </span>
+                  </Td>
                   <Td className="text-right text-success">
                     {formatBRL(r.receita)}
                   </Td>

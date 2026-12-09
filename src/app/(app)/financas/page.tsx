@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
 import { porVeiculoWhere, veiculoWhere, isInvestidor } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { MotoFilter } from "@/components/moto-filter";
+import { MotoFilter, DonoTag } from "@/components/moto-filter";
+import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
 import { ExcelButton } from "@/components/ui/excel-button";
 import { ViewButton } from "@/components/ui/view-button";
 import { StatCard } from "@/components/ui/card";
@@ -142,7 +143,7 @@ export default async function FinancasPage({
   // ---- Resultado por veículo (no período) ----
   const veiculos = await prisma.veiculo.findMany({
     where: { locadoraId: loc, ...veiculoWhere(usuario) },
-    select: { id: true, placa: true, marca: true, modelo: true },
+    select: motoInfoSelect,
     orderBy: { placa: "asc" },
   });
   const grupos = await prisma.transacao.groupBy({
@@ -175,6 +176,8 @@ export default async function FinancasPage({
         id: v.id,
         placa: v.placa,
         modelo: [v.marca, v.modelo].filter(Boolean).join(" "),
+        dono: toMotoOpt(v).dono,
+        propria: v.propria,
         receita: s.receita,
         despesa: s.despesa,
         lucro: s.receita - s.despesa,
@@ -182,7 +185,7 @@ export default async function FinancasPage({
     })
     .sort((a, b) => b.lucro - a.lucro);
 
-  const motoOpts = veiculos.map((v) => ({ id: v.id, placa: v.placa }));
+  const motoOpts = veiculos.map(toMotoOpt);
 
   // ---- Opções para formulário ----
   const [contas, locacoes] = await Promise.all([
@@ -290,7 +293,12 @@ export default async function FinancasPage({
               {resultadoPorVeiculo.map((r) => (
                 <Tr key={r.id}>
                   <Td className="font-medium">
-                    {r.placa}
+                    <span className="flex items-center gap-2">
+                      {r.placa}
+                      {!investidor && r.dono && (
+                        <DonoTag dono={r.dono} propria={r.propria} />
+                      )}
+                    </span>
                     {r.modelo && (
                       <span className="block text-xs text-muted">
                         {r.modelo}
