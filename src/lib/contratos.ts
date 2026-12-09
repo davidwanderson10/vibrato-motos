@@ -254,3 +254,131 @@ export function numeroContrato(data: Date, jaGeradosNoMes: number): string {
   const mm = String(data.getMonth() + 1).padStart(2, "0");
   return `${aa}${mm}${String(jaGeradosNoMes + 1).padStart(2, "0")}`;
 }
+
+// ---------------------------------------------------------------------------
+// Fotos da vistoria no final do contrato
+// ---------------------------------------------------------------------------
+
+export interface FotoVistoria {
+  dados: Buffer;
+  tipo: "jpeg" | "png";
+  largura: number;
+  altura: number;
+}
+
+/** Lê tipo e dimensões (px) de um JPEG ou PNG; null se não reconhecer. */
+export function lerImagem(buf: Buffer): Omit<FotoVistoria, "dados"> | null {
+  if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) {
+    return { tipo: "png", largura: buf.readUInt32BE(16), altura: buf.readUInt32BE(20) };
+  }
+  if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) return null;
+      const marca = buf[i + 1];
+      if (marca === 0xd8 || marca === 0x01 || (marca >= 0xd0 && marca <= 0xd7)) {
+        i += 2;
+        continue;
+      }
+      const tam = buf.readUInt16BE(i + 2);
+      // SOF0..SOF15, exceto DHT (C4), JPG (C8) e DAC (CC)
+      if (marca >= 0xc0 && marca <= 0xcf && marca !== 0xc4 && marca !== 0xc8 && marca !== 0xcc) {
+        return { tipo: "jpeg", altura: buf.readUInt16BE(i + 5), largura: buf.readUInt16BE(i + 7) };
+      }
+      i += 2 + tam;
+    }
+  }
+  return null;
+}
+
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function paragrafoTexto(texto: string, opts: { negrito?: boolean; tamanho?: number; quebraPagina?: boolean }) {
+  const ppr = `<w:pPr>${opts.quebraPagina ? "<w:pageBreakBefore/>" : ""}<w:spacing w:after="160"/><w:jc w:val="center"/></w:pPr>`;
+  const rpr = `<w:rPr>${opts.negrito ? "<w:b/>" : ""}${opts.tamanho ? `<w:sz w:val="${opts.tamanho}"/>` : ""}</w:rPr>`;
+  return `<w:p>${ppr}<w:r>${rpr}<w:t xml:space="preserve">${esc(texto)}</w:t></w:r></w:p>`;
+}
+
+function imagemInline(relId: string, n: number, cx: number, cy: number) {
+  return (
+    `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" ` +
+    `xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
+    `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
+    `xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ` +
+    `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Foto da vistoria ${n}"/>` +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="vistoria${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+    `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+  );
+}
+
+/**
+ * Acrescenta uma página "Registro fotográfico da vistoria" no fim do contrato,
+ * com as fotos em duas colunas.
+ */
+export function anexarFotos(
+  docx: Buffer,
+  fotos: FotoVistoria[],
+  legenda: string,
+): Buffer {
+  if (fotos.length === 0) return docx;
+  const zip = new PizZip(docx);
+  let doc = zip.file("word/document.xml")!.asText();
+
+  // Largura útil da página (twips → EMU; 1 twip = 635 EMU).
+  const pgW = Number(/<w:pgSz[^>]*w:w="(\d+)"/.exec(doc)?.[1] ?? 11906);
+  const mE = Number(/<w:pgMar[^>]*w:left="(\d+)"/.exec(doc)?.[1] ?? 1134);
+  const mD = Number(/<w:pgMar[^>]*w:right="(\d+)"/.exec(doc)?.[1] ?? 1134);
+  const util = (pgW - mE - mD) * 635;
+  const espaco = 180000; // ~0,5 cm entre as duas fotos
+  const maxL = Math.floor((util - espaco) / 2);
+  const maxA = 3240000; // 9 cm
+
+  const rels = zip.file("word/_rels/document.xml.rels")!.asText();
+  let novasRels = "";
+  let corpo =
+    paragrafoTexto("REGISTRO FOTOGRÁFICO DA VISTORIA", { negrito: true, tamanho: 24, quebraPagina: true }) +
+    paragrafoTexto(legenda, { tamanho: 20 });
+
+  const runs = fotos.map((f, i) => {
+    const n = i + 1;
+    const relId = `rIdVistoria${n}`;
+    const arquivo = `media/vistoria${n}.${f.tipo}`;
+    zip.file(`word/${arquivo}`, f.dados);
+    novasRels += `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${arquivo}"/>`;
+    let cx = maxL;
+    let cy = Math.round((cx * f.altura) / Math.max(1, f.largura));
+    if (cy > maxA) {
+      cx = Math.round((cx * maxA) / cy);
+      cy = maxA;
+    }
+    return imagemInline(relId, n, cx, cy);
+  });
+  for (let i = 0; i < runs.length; i += 2) {
+    const par = runs[i] + (runs[i + 1] ? `<w:r><w:t xml:space="preserve">   </w:t></w:r>${runs[i + 1]}` : "");
+    corpo += `<w:p><w:pPr><w:spacing w:after="200"/><w:jc w:val="center"/></w:pPr>${par}</w:p>`;
+  }
+
+  // Insere antes do sectPr final do corpo (ou antes de </w:body>).
+  const fimBody = doc.lastIndexOf("</w:body>");
+  const sect = doc.lastIndexOf("<w:sectPr", fimBody);
+  const pos = sect > doc.lastIndexOf("</w:p>", fimBody) ? sect : fimBody;
+  doc = doc.slice(0, pos) + corpo + doc.slice(pos);
+  zip.file("word/document.xml", doc);
+  zip.file("word/_rels/document.xml.rels", rels.replace("</Relationships>", `${novasRels}</Relationships>`));
+
+  let tipos = zip.file("[Content_Types].xml")!.asText();
+  for (const [ext, mime] of [["jpeg", "image/jpeg"], ["png", "image/png"]]) {
+    if (!new RegExp(`Extension="${ext}"`, "i").test(tipos)) {
+      tipos = tipos.replace(/(<Types[^>]*>)/, `$1<Default Extension="${ext}" ContentType="${mime}"/>`);
+    }
+  }
+  zip.file("[Content_Types].xml", tipos);
+  return zip.generate({ type: "nodebuffer", compression: "DEFLATE" });
+}

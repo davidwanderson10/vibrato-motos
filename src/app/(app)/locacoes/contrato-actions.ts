@@ -6,13 +6,16 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { chaveDia } from "@/lib/pagamentos";
-import { uploadObject, getObjectBuffer } from "@/lib/storage";
+import { uploadObject, getObjectBuffer, presignedGetUrl } from "@/lib/storage";
 import {
   montarMarcadores,
   preencherModelo,
   erroDeModelo,
   numeroContrato,
+  anexarFotos,
+  lerImagem,
   type CamposContrato,
+  type FotoVistoria,
 } from "@/lib/contratos";
 
 const DOCX =
@@ -54,6 +57,9 @@ const CAMPOS_TEXTO = [
   "chk_oleo",
 ] as const;
 
+const MAX_FOTOS = 20;
+const MAX_FOTO_BYTES = 4 * 1024 * 1024; // já chegam comprimidas (~300 KB)
+
 const CHECKLIST_PADRAO: Record<string, string> = {
   chk_pneus: "NOVOS",
   chk_tracao: "NOVOS",
@@ -72,10 +78,17 @@ export interface ModeloOpcao {
   investidor: boolean;
 }
 
+export interface FotoSalva {
+  id: string;
+  nome: string;
+  url: string;
+}
+
 export interface ContratoInicial {
   modelos: ModeloOpcao[];
   modeloSugerido: string | null;
   campos: Record<string, string>;
+  fotos: FotoSalva[];
   ultimo: { numero: string; criadoEm: string } | null;
 }
 
@@ -177,10 +190,27 @@ export async function carregarContrato(
   }
 
   // Já houve contrato desta locação: reabre com o que foi usado (exceto nº e data).
+  let fotos: FotoSalva[] = [];
   if (anteriorDaLocacao) {
-    const d = anteriorDaLocacao.dados as Record<string, string>;
+    const d = anteriorDaLocacao.dados as Record<string, unknown>;
     for (const [k, val] of Object.entries(d)) {
-      if (k !== "numero_contrato" && k !== "data" && val != null) campos[k] = String(val);
+      if (k === "numero_contrato" || k === "data" || k === "fotos" || val == null) continue;
+      campos[k] = String(val);
+    }
+    // Fotos da vistoria do contrato anterior (as que ainda existem).
+    const ids = Array.isArray(d.fotos) ? d.fotos.filter((x): x is string => typeof x === "string") : [];
+    if (ids.length) {
+      const docs = await prisma.documento.findMany({
+        where: { id: { in: ids }, locadoraId: usuario.locadoraId, locacaoId },
+        select: { id: true, nome: true, chave: true },
+      });
+      const porId = new Map(docs.map((x) => [x.id, x]));
+      fotos = await Promise.all(
+        ids
+          .map((id) => porId.get(id))
+          .filter((x) => x != null)
+          .map(async (x) => ({ id: x.id, nome: x.nome, url: await presignedGetUrl(x.chave, 3600) })),
+      );
     }
   }
 
@@ -198,6 +228,7 @@ export async function carregarContrato(
     modelos,
     modeloSugerido: sugerido?.id ?? null,
     campos,
+    fotos,
     ultimo: anteriorDaLocacao
       ? { numero: anteriorDaLocacao.numero, criadoEm: anteriorDaLocacao.criadoEm.toISOString() }
       : null,
@@ -262,6 +293,43 @@ export async function gerarContrato(
   for (const k of CAMPOS_TEXTO) textos[k] = String(formData.get(k) ?? "").trim();
   if (!textos.locatario_nome) return { error: "Informe o nome do locatário" };
 
+  // Fotos da vistoria: novas (já comprimidas no navegador) + as mantidas do contrato anterior.
+  const novas = formData
+    .getAll("fotos")
+    .filter((a): a is File => a instanceof File && a.size > 0);
+  const mantidas = formData
+    .getAll("fotosExistentes")
+    .map(String)
+    .filter(Boolean);
+  if (novas.length + mantidas.length > MAX_FOTOS)
+    return { error: `Envie no máximo ${MAX_FOTOS} fotos da vistoria.` };
+  const fotosNovas: (FotoVistoria & { nome: string })[] = [];
+  for (const f of novas) {
+    if (f.size > MAX_FOTO_BYTES) return { error: `A foto "${f.name}" é grande demais.` };
+    const dados = Buffer.from(await f.arrayBuffer());
+    const info = lerImagem(dados);
+    if (!info) return { error: `A foto "${f.name}" não é JPEG nem PNG.` };
+    fotosNovas.push({ ...info, dados, nome: f.name });
+  }
+  const docsMantidos = mantidas.length
+    ? await prisma.documento.findMany({
+        where: { id: { in: mantidas }, locadoraId: usuario.locadoraId, locacaoId: loc.id },
+        select: { id: true, chave: true },
+      })
+    : [];
+  const fotosMantidas: (FotoVistoria & { id: string })[] = [];
+  for (const id of mantidas) {
+    const doc = docsMantidos.find((x) => x.id === id);
+    if (!doc) continue;
+    try {
+      const dados = await getObjectBuffer(doc.chave);
+      const info = lerImagem(dados);
+      if (info) fotosMantidas.push({ ...info, dados, id });
+    } catch {
+      // foto removida do armazenamento: segue sem ela
+    }
+  }
+
   const campos: CamposContrato = {
     ...textos,
     numero_contrato: d.numero_contrato,
@@ -276,6 +344,12 @@ export async function gerarContrato(
   try {
     const base = await getObjectBuffer(modelo.chave);
     arquivo = preencherModelo(base, montarMarcadores(campos));
+    const [ano, mes, dia] = d.data.split("-");
+    arquivo = anexarFotos(
+      arquivo,
+      [...fotosMantidas, ...fotosNovas],
+      `Estado da motocicleta ${textos.moto_placa} na entrega ao locatário — ${dia}/${mes}/${ano}.`,
+    );
   } catch (e) {
     return {
       error:
@@ -283,6 +357,25 @@ export async function gerarContrato(
           ? erroDeModelo(e)
           : "Não foi possível gerar o contrato a partir deste modelo.",
     };
+  }
+
+  // Fotos novas viram Documentos da locação (aparecem em Documentos e são reaproveitadas).
+  const idsFotos = fotosMantidas.map((f) => f.id);
+  for (const [i, f] of fotosNovas.entries()) {
+    const nomeFoto = `Vistoria ${textos.moto_placa || "moto"} - contrato ${d.numero_contrato} (${fotosMantidas.length + i + 1}).${f.tipo === "png" ? "png" : "jpg"}`;
+    const chaveFoto = `documentos/${usuario.locadoraId}/${crypto.randomUUID()}-${nomeFoto.replace(/[^\w.\-]+/g, "_")}`;
+    await uploadObject(chaveFoto, f.dados, `image/${f.tipo}`);
+    const doc = await prisma.documento.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        locacaoId: loc.id,
+        veiculoId: loc.veiculoId,
+        nome: nomeFoto,
+        chave: chaveFoto,
+        descricao: "Foto da vistoria de entrega",
+      },
+    });
+    idsFotos.push(doc.id);
   }
 
   const nome = `Contrato ${d.numero_contrato} - ${textos.locatario_nome}.docx`;
@@ -314,6 +407,7 @@ export async function gerarContrato(
         aluguel: String(d.aluguel),
         caucao: d.caucao != null ? String(d.caucao) : "",
         semanas: d.semanas != null ? String(d.semanas) : "",
+        fotos: idsFotos,
       },
     },
   });

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Download, FileSignature } from "lucide-react";
+import { Camera, CheckCircle2, Download, FileSignature, X } from "lucide-react";
 import {
   carregarContrato,
   gerarContrato,
   type ContratoInicial,
+  type FotoSalva,
   type GerarContratoState,
 } from "./contrato-actions";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,125 @@ function Campos({ defs, valores }: { defs: CampoDef[]; valores: Record<string, s
   );
 }
 
+const MAX_FOTOS = 20;
+const LADO_MAX = 1600; // px
+
+/** Reduz a foto (celular tira 4000px+) para JPEG de até 1600px, já na orientação certa. */
+async function comprimir(arquivo: File): Promise<File> {
+  const bmp = await createImageBitmap(arquivo, { imageOrientation: "from-image" });
+  const escala = Math.min(1, LADO_MAX / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * escala);
+  canvas.height = Math.round(bmp.height * escala);
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.82));
+  if (!blob) throw new Error("falha ao converter");
+  return new File([blob], arquivo.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+}
+
+type FotoNova = { chave: string; arquivo: File; url: string };
+
+function FotosVistoria({
+  salvas,
+  onSalvas,
+  novas,
+  onNovas,
+}: {
+  salvas: FotoSalva[];
+  onSalvas: (f: FotoSalva[]) => void;
+  novas: FotoNova[];
+  onNovas: (f: FotoNova[]) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [processando, setProcessando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const total = salvas.length + novas.length;
+
+  async function adicionar(lista: FileList | null) {
+    if (!lista?.length) return;
+    setErro(null);
+    setProcessando(true);
+    const adicionadas: FotoNova[] = [];
+    const falhas: string[] = [];
+    for (const f of Array.from(lista).slice(0, Math.max(0, MAX_FOTOS - total))) {
+      try {
+        const arquivo = await comprimir(f);
+        adicionadas.push({ chave: crypto.randomUUID(), arquivo, url: URL.createObjectURL(arquivo) });
+      } catch {
+        falhas.push(f.name);
+      }
+    }
+    if (lista.length > MAX_FOTOS - total) setErro(`Máximo de ${MAX_FOTOS} fotos.`);
+    if (falhas.length) setErro(`Não foi possível ler: ${falhas.join(", ")}. Use fotos JPG ou PNG.`);
+    onNovas([...novas, ...adicionadas]);
+    setProcessando(false);
+    if (input.current) input.current.value = "";
+  }
+
+  return (
+    <div>
+      <p className="mb-2 text-xs text-muted">
+        As fotos entram numa página no final do contrato, mostrando como a moto foi entregue.
+      </p>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {salvas.map((f) => (
+          <Miniatura key={f.id} url={f.url} titulo={f.nome} onRemover={() => onSalvas(salvas.filter((x) => x.id !== f.id))} />
+        ))}
+        {novas.map((f) => (
+          <Miniatura
+            key={f.chave}
+            url={f.url}
+            titulo={f.arquivo.name}
+            onRemover={() => {
+              URL.revokeObjectURL(f.url);
+              onNovas(novas.filter((x) => x.chave !== f.chave));
+            }}
+          />
+        ))}
+        {total < MAX_FOTOS && (
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            disabled={processando}
+            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-xs text-muted hover:border-brand hover:text-brand disabled:opacity-60"
+          >
+            <Camera className="h-5 w-5" />
+            {processando ? "Preparando..." : "Adicionar fotos"}
+          </button>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        aria-label="Fotos da vistoria"
+        onChange={(e) => adicionar(e.target.files)}
+      />
+      {erro && <p className="mt-2 text-xs text-danger">{erro}</p>}
+    </div>
+  );
+}
+
+function Miniatura({ url, titulo, onRemover }: { url: string; titulo: string; onRemover: () => void }) {
+  return (
+    <div className="relative aspect-square overflow-hidden rounded-lg border border-border bg-surface">
+      {/* eslint-disable-next-line @next/next/no-img-element -- prévia local/URL assinada */}
+      <img src={url} alt={titulo} title={titulo} className="h-full w-full object-cover" />
+      <button
+        type="button"
+        onClick={onRemover}
+        title="Remover foto"
+        className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-black/80"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
 function ContratoForm({
   locacaoId,
   inicial,
@@ -110,6 +230,8 @@ function ContratoForm({
     undefined,
   );
   const [modeloId, setModeloId] = useState(inicial.modeloSugerido ?? "");
+  const [fotosSalvas, setFotosSalvas] = useState<FotoSalva[]>(inicial.fotos);
+  const [fotosNovas, setFotosNovas] = useState<FotoNova[]>([]);
   const modelo = inicial.modelos.find((m) => m.id === modeloId);
   const v = inicial.campos;
 
@@ -157,7 +279,13 @@ function ContratoForm({
   }
 
   return (
-    <form action={action}>
+    <form
+      action={(fd) => {
+        for (const f of fotosSalvas) fd.append("fotosExistentes", f.id);
+        for (const f of fotosNovas) fd.append("fotos", f.arquivo);
+        action(fd);
+      }}
+    >
       <input type="hidden" name="locacaoId" value={locacaoId} />
 
       {inicial.ultimo && (
@@ -228,6 +356,16 @@ function ContratoForm({
       <Secao titulo="Checklist de vistoria">
         <Campos defs={CHECKLIST} valores={v} />
       </Secao>
+      <h4 className="mb-2 mt-4 border-b border-border pb-1 text-sm font-semibold">
+        Fotos da vistoria {fotosSalvas.length + fotosNovas.length > 0 && `(${fotosSalvas.length + fotosNovas.length})`}
+      </h4>
+      <FotosVistoria
+        salvas={fotosSalvas}
+        onSalvas={setFotosSalvas}
+        novas={fotosNovas}
+        onNovas={setFotosNovas}
+      />
+      <div className="mb-3" />
 
       <label className="mb-3 mt-1 flex items-center gap-2 text-sm">
         <input type="checkbox" name="salvarCadastro" defaultChecked />
