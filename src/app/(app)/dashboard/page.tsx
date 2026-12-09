@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, Thead, Th, Tr, Td } from "@/components/ui/table";
 import { MotoFilter, DonoTag } from "@/components/moto-filter";
 import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
-import { formatBRL } from "@/lib/utils";
+import { formatBRL, formatDate } from "@/lib/utils";
 import { veiculoStatusLabel } from "@/lib/enums";
 import { EntradasChart, type PontoMes } from "./entradas-chart";
 
@@ -106,15 +106,57 @@ export default async function DashboardPage({
     else cur.despesa += Number(g._sum.valor ?? 0);
     somaV.set(g.veiculoId, cur);
   }
+  // Início da 1ª locação de cada moto: base para a média semanal.
+  const primeiras = await prisma.locacao.groupBy({
+    by: ["veiculoId"],
+    _min: { dataInicio: true },
+    where: {
+      locadoraId: loc,
+      status: { in: ["ativa", "encerrada"] },
+      dataInicio: { lte: now },
+      ...escopoL,
+      ...filtroPorVeic,
+    },
+  });
+  const primeiraMap = new Map(
+    primeiras.map((p) => [p.veiculoId, p._min.dataInicio]),
+  );
+
   const baseV = motosSel.length
     ? motosAll.filter((v) => motosSel.includes(v.id))
     : motosAll;
   const resultadoPorVeiculo = baseV
     .map((v) => {
       const s = somaV.get(v.id) ?? { receita: 0, despesa: 0 };
-      return { id: v.id, placa: v.placa, dono: v.dono, propria: v.propria, lucro: s.receita - s.despesa, receita: s.receita, despesa: s.despesa };
+      const lucro = s.receita - s.despesa;
+      const primeira = primeiraMap.get(v.id) ?? null;
+      // Semanas desde a 1ª locação (limitado à janela de 12 meses dos totais), mínimo 1.
+      const semanas = primeira
+        ? Math.max(
+            1,
+            (now.getTime() - Math.max(primeira.getTime(), inicio12.getTime())) /
+              (7 * 24 * 60 * 60 * 1000),
+          )
+        : null;
+      return {
+        id: v.id,
+        placa: v.placa,
+        dono: v.dono,
+        propria: v.propria,
+        receita: s.receita,
+        despesa: s.despesa,
+        lucro,
+        primeira,
+        semanas,
+        receitaSemana: semanas ? s.receita / semanas : null,
+        lucroSemana: semanas ? lucro / semanas : null,
+      };
     })
-    .sort((a, b) => b.lucro - a.lucro);
+    .sort(
+      (a, b) =>
+        (b.lucroSemana ?? -Infinity) - (a.lucroSemana ?? -Infinity) ||
+        b.lucro - a.lucro,
+    );
 
   // Frota por status
   const porStatus = new Map<string, number>();
@@ -181,27 +223,41 @@ export default async function DashboardPage({
       {resultadoPorVeiculo.length > 0 && (
         <div className="mb-6">
           <h3 className="mb-2 text-sm font-semibold text-muted">
-            Resultado por veículo (12 meses) — ordenado por lucro
+            Resultado por veículo (12 meses) — ordenado por lucro por semana
           </h3>
           <Table>
             <Thead>
               <tr>
                 <Th>Moto</Th>
+                {!investidor && <Th>Dono</Th>}
+                <Th>1ª locação</Th>
                 <Th className="text-right">Receita</Th>
                 <Th className="text-right">Despesa</Th>
                 <Th className="text-right">Lucro</Th>
+                <Th className="text-right">Receita / semana</Th>
+                <Th className="text-right">Lucro / semana</Th>
               </tr>
             </Thead>
             <tbody>
               {resultadoPorVeiculo.map((r) => (
                 <Tr key={r.id}>
-                  <Td className="font-medium">
-                    <span className="flex items-center gap-2">
-                      {r.placa}
-                      {!investidor && r.dono && (
-                        <DonoTag dono={r.dono} propria={r.propria} />
-                      )}
-                    </span>
+                  <Td className="font-medium">{r.placa}</Td>
+                  {!investidor && (
+                    <Td>
+                      {r.dono && <DonoTag dono={r.dono} propria={r.propria} />}
+                    </Td>
+                  )}
+                  <Td className="text-sm">
+                    {r.primeira ? (
+                      <>
+                        {formatDate(r.primeira)}
+                        <span className="block text-xs text-muted">
+                          {Math.floor(r.semanas ?? 0)} semanas
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted">Nunca alugada</span>
+                    )}
                   </Td>
                   <Td className="text-right text-success">
                     {formatBRL(r.receita)}
@@ -210,9 +266,17 @@ export default async function DashboardPage({
                     {formatBRL(r.despesa)}
                   </Td>
                   <Td
-                    className={`text-right font-semibold ${r.lucro >= 0 ? "text-foreground" : "text-danger"}`}
+                    className={`text-right ${r.lucro >= 0 ? "text-foreground" : "text-danger"}`}
                   >
                     {formatBRL(r.lucro)}
+                  </Td>
+                  <Td className="text-right text-success">
+                    {r.receitaSemana === null ? "—" : formatBRL(r.receitaSemana)}
+                  </Td>
+                  <Td
+                    className={`text-right font-semibold ${(r.lucroSemana ?? 0) >= 0 ? "text-foreground" : "text-danger"}`}
+                  >
+                    {r.lucroSemana === null ? "—" : formatBRL(r.lucroSemana)}
                   </Td>
                 </Tr>
               ))}

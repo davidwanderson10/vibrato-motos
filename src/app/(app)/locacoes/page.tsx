@@ -21,6 +21,8 @@ import { NovaLocacaoButton, EditarLocacaoButton } from "./locacao-form";
 import { EncerrarLocacaoButton } from "./encerrar-locacao";
 import { ExcelButton } from "@/components/ui/excel-button";
 import { ViewButton } from "@/components/ui/view-button";
+import { DonoTag } from "@/components/moto-filter";
+import { donoDe } from "@/lib/motos";
 
 type SP = { status?: string };
 
@@ -48,7 +50,16 @@ export default async function LocacoesPage({
     where,
     include: {
       cliente: { select: { nome: true } },
-      veiculo: { select: { placa: true, marca: true, modelo: true } },
+      veiculo: {
+        select: {
+          placa: true,
+          marca: true,
+          modelo: true,
+          propria: true,
+          proprietario: true,
+          investidor: { select: { nome: true } },
+        },
+      },
       documentos: {
         select: { id: true, nome: true },
         orderBy: { criadoEm: "desc" },
@@ -230,7 +241,15 @@ export default async function LocacoesPage({
               <Tr key={l.id}>
                 <Td className="font-medium">{l.cliente.nome}</Td>
                 <Td>
-                  <span className="font-semibold">{l.veiculo.placa}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-semibold">{l.veiculo.placa}</span>
+                    {!investidor && (
+                      <DonoTag
+                        dono={donoDe(l.veiculo)}
+                        propria={l.veiculo.propria}
+                      />
+                    )}
+                  </span>
                   <span className="block text-xs text-muted">
                     {[l.veiculo.marca, l.veiculo.modelo]
                       .filter(Boolean)

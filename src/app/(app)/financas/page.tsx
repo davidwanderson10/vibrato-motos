@@ -284,6 +284,7 @@ export default async function FinancasPage({
             <Thead>
               <tr>
                 <Th>Moto</Th>
+                {!investidor && <Th>Dono</Th>}
                 <Th className="text-right">Receita</Th>
                 <Th className="text-right">Despesa</Th>
                 <Th className="text-right">Lucro</Th>
@@ -293,18 +294,18 @@ export default async function FinancasPage({
               {resultadoPorVeiculo.map((r) => (
                 <Tr key={r.id}>
                   <Td className="font-medium">
-                    <span className="flex items-center gap-2">
-                      {r.placa}
-                      {!investidor && r.dono && (
-                        <DonoTag dono={r.dono} propria={r.propria} />
-                      )}
-                    </span>
+                    {r.placa}
                     {r.modelo && (
                       <span className="block text-xs text-muted">
                         {r.modelo}
                       </span>
                     )}
                   </Td>
+                  {!investidor && (
+                    <Td>
+                      {r.dono && <DonoTag dono={r.dono} propria={r.propria} />}
+                    </Td>
+                  )}
                   <Td className="text-right text-success">
                     {formatBRL(r.receita)}
                   </Td>

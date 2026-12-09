@@ -22,7 +22,8 @@ import {
   OpcoesAgrupadas,
   type Opcao,
 } from "./manutencao-form";
-import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
+import { motoInfoSelect, toMotoOpt, donoDe } from "@/lib/motos";
+import { DonoTag } from "@/components/moto-filter";
 import { DeleteManutencaoButton } from "./delete-manutencao";
 
 type SP = { veiculo?: string; status?: string };
@@ -45,7 +46,16 @@ export default async function ManutencoesPage({
     prisma.manutencao.findMany({
       where,
       include: {
-        veiculo: { select: { placa: true, marca: true, modelo: true } },
+        veiculo: {
+          select: {
+            placa: true,
+            marca: true,
+            modelo: true,
+            propria: true,
+            proprietario: true,
+            investidor: { select: { nome: true } },
+          },
+        },
         transacao: {
           select: { status: true, formaPagamento: true, contaBancariaId: true },
         },
@@ -156,6 +166,7 @@ export default async function ManutencoesPage({
             <tr>
               <Th>Data</Th>
               <Th>Moto</Th>
+              <Th>Dono</Th>
               <Th>Serviço / peças</Th>
               <Th>Oficina</Th>
               <Th>KM</Th>
@@ -185,6 +196,9 @@ export default async function ManutencoesPage({
                 <Tr key={m.id}>
                   <Td className="whitespace-nowrap">{formatDate(m.data)}</Td>
                   <Td className="font-semibold">{m.veiculo.placa}</Td>
+                  <Td>
+                    <DonoTag dono={donoDe(m.veiculo)} propria={m.veiculo.propria} />
+                  </Td>
                   <Td>
                     <div>{m.descricao || "—"}</div>
                     {m.pecasServicos && (
