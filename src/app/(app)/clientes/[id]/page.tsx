@@ -53,6 +53,9 @@ export default async function ClienteDetalhePage({
     nome: cliente.nome,
     cpf: cliente.cpf,
     rg: cliente.rg,
+    nacionalidade: cliente.nacionalidade,
+    estadoCivil: cliente.estadoCivil,
+    profissao: cliente.profissao,
     email: cliente.email,
     telefone: cliente.telefone,
     cep: cliente.cep,
@@ -119,6 +122,14 @@ export default async function ClienteDetalhePage({
           <CardContent>
             <InfoRow label="CPF" value={cliente.cpf} />
             <InfoRow label="RG" value={cliente.rg} />
+            <InfoRow
+              label="Qualificação"
+              value={
+                [cliente.nacionalidade, cliente.estadoCivil, cliente.profissao]
+                  .filter(Boolean)
+                  .join(", ") || null
+              }
+            />
             <InfoRow label="E-mail" value={cliente.email} />
             <InfoRow label="Telefone" value={cliente.telefone} />
             <InfoRow label="Endereço" value={enderecoCompleto} />

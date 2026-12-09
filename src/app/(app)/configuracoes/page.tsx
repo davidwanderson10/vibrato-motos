@@ -9,6 +9,8 @@ import {
   EmailForm,
   SenhaForm,
 } from "./forms";
+import { ModelosContrato } from "./modelos-contrato";
+import { MARCADORES } from "@/lib/contratos";
 
 export default async function ConfiguracoesPage() {
   const usuario = await requireUser();
@@ -17,6 +19,14 @@ export default async function ConfiguracoesPage() {
   const locadora = await prisma.locadora.findUniqueOrThrow({
     where: { id: usuario.locadoraId },
   });
+
+  const modelos = investidor
+    ? []
+    : await prisma.modeloContrato.findMany({
+        where: { locadoraId: usuario.locadoraId },
+        select: { id: true, nome: true, compra: true, investidor: true, nomeArquivo: true },
+        orderBy: { nome: "asc" },
+      });
 
   const logoUrl = locadora.logoUrl
     ? await presignedGetUrl(locadora.logoUrl)
@@ -44,6 +54,11 @@ export default async function ConfiguracoesPage() {
               }}
               logoUrl={logoUrl}
             />
+          </div>
+        )}
+        {!investidor && (
+          <div className="lg:col-span-2">
+            <ModelosContrato modelos={modelos} marcadores={MARCADORES} />
           </div>
         )}
         <PerfilForm nomeAtual={usuario.nome} />

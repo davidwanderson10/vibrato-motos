@@ -19,6 +19,7 @@ import {
 } from "@/lib/pagamentos";
 import { NovaLocacaoButton, EditarLocacaoButton } from "./locacao-form";
 import { EncerrarLocacaoButton } from "./encerrar-locacao";
+import { GerarContratoButton } from "./contrato-form";
 import { ExcelButton } from "@/components/ui/excel-button";
 import { ViewButton } from "@/components/ui/view-button";
 import { DonoTag } from "@/components/moto-filter";
@@ -296,6 +297,10 @@ export default async function LocacoesPage({
                     />
                     {!investidor && (
                       <>
+                    <GerarContratoButton
+                      locacaoId={l.id}
+                      titulo={`${l.cliente.nome} · ${l.veiculo.placa}`}
+                    />
                     <EditarLocacaoButton
                       veiculos={veiculosParaEdicao(l.veiculoId)}
                       clientes={clientesOpt}

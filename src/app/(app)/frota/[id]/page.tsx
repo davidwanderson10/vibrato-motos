@@ -96,6 +96,8 @@ export default async function VeiculoDetalhePage({
             <InfoRow label="Valor de compra" value={formatBRL(veiculo.valorCompra?.toString())} />
             <InfoRow label="Valor FIPE" value={formatBRL(veiculo.valorFipe?.toString())} />
             <InfoRow label="Renavam" value={veiculo.renavam} />
+            <InfoRow label="Chassi" value={veiculo.chassi} />
+            <InfoRow label="Nº do motor" value={veiculo.motor} />
             <InfoRow label="Vendedor" value={veiculo.vendedor} />
             <InfoRow
               label="Propriedade"

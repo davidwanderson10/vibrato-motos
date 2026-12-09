@@ -13,6 +13,9 @@ export interface ClienteDTO {
   nome: string;
   cpf: string | null;
   rg: string | null;
+  nacionalidade: string | null;
+  estadoCivil: string | null;
+  profissao: string | null;
   email: string | null;
   telefone: string | null;
   cep: string | null;
@@ -37,6 +40,9 @@ const VAZIO: ClienteDTO = {
   nome: "",
   cpf: null,
   rg: null,
+  nacionalidade: "brasileiro",
+  estadoCivil: null,
+  profissao: null,
   email: null,
   telefone: null,
   cep: null,
@@ -98,6 +104,28 @@ function ClienteForm({
         </Field>
         <Field label="E-mail" htmlFor="email">
           <Input id="email" name="email" type="email" defaultValue={c.email ?? ""} />
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Nacionalidade" htmlFor="nacionalidade">
+          <Input
+            id="nacionalidade"
+            name="nacionalidade"
+            defaultValue={c.nacionalidade ?? ""}
+            placeholder="brasileiro"
+          />
+        </Field>
+        <Field label="Estado civil" htmlFor="estadoCivil">
+          <Input
+            id="estadoCivil"
+            name="estadoCivil"
+            defaultValue={c.estadoCivil ?? ""}
+            placeholder="solteiro, casado..."
+          />
+        </Field>
+        <Field label="Profissão" htmlFor="profissao">
+          <Input id="profissao" name="profissao" defaultValue={c.profissao ?? ""} />
         </Field>
       </div>
 

@@ -45,11 +45,33 @@ export async function deleteObject(key: string) {
   await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
 }
 
-/** URL temporária para visualizar/baixar um objeto privado. */
-export async function presignedGetUrl(key: string, expiresIn = 600) {
+/**
+ * URL temporária para visualizar/baixar um objeto privado.
+ * Com `downloadName`, o navegador baixa o arquivo com esse nome.
+ */
+export async function presignedGetUrl(
+  key: string,
+  expiresIn = 600,
+  downloadName?: string,
+) {
   return getSignedUrl(
     s3,
-    new GetObjectCommand({ Bucket: BUCKET, Key: key }),
+    new GetObjectCommand({
+      Bucket: BUCKET,
+      Key: key,
+      ...(downloadName
+        ? {
+            ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+          }
+        : {}),
+    }),
     { expiresIn },
   );
+}
+
+/** Baixa um objeto do bucket como Buffer. */
+export async function getObjectBuffer(key: string): Promise<Buffer> {
+  const res = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  if (!res.Body) throw new Error("Objeto vazio");
+  return Buffer.from(await res.Body.transformToByteArray());
 }

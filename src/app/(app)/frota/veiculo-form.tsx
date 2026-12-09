@@ -14,6 +14,8 @@ export interface VeiculoDTO {
   tipo: string;
   placa: string;
   renavam: string | null;
+  chassi: string | null;
+  motor: string | null;
   marca: string | null;
   modelo: string | null;
   ano: number | null;
@@ -130,6 +132,12 @@ function VeiculoForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Renavam" htmlFor="renavam">
           <Input id="renavam" name="renavam" defaultValue={v?.renavam ?? ""} />
+        </Field>
+        <Field label="Chassi" htmlFor="chassi">
+          <Input id="chassi" name="chassi" defaultValue={v?.chassi ?? ""} />
+        </Field>
+        <Field label="Nº do motor" htmlFor="motor">
+          <Input id="motor" name="motor" defaultValue={v?.motor ?? ""} />
         </Field>
         <Field label="Data de aquisição" htmlFor="dataAquisicao">
           <Input

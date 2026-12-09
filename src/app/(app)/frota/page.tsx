@@ -97,6 +97,8 @@ export default async function FrotaPage({
     { label: "Proprietário/Investidor", value: v.propria ? "—" : v.proprietario },
     { label: "Vendedor", value: v.vendedor },
     { label: "Renavam", value: v.renavam },
+    { label: "Chassi", value: v.chassi },
+    { label: "Nº do motor", value: v.motor },
   ];
 
   // Indicadores (sobre a frota inteira, sem filtro).
@@ -135,6 +137,8 @@ export default async function FrotaPage({
     tipo: v.tipo,
     placa: v.placa,
     renavam: v.renavam,
+    chassi: v.chassi,
+    motor: v.motor,
     marca: v.marca,
     modelo: v.modelo,
     ano: v.ano,

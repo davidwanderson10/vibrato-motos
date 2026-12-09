@@ -99,6 +99,9 @@ export default async function ClientesPage({
                 nome: c.nome,
                 cpf: c.cpf,
                 rg: c.rg,
+                nacionalidade: c.nacionalidade,
+                estadoCivil: c.estadoCivil,
+                profissao: c.profissao,
                 email: c.email,
                 telefone: c.telefone,
                 cep: c.cep,
@@ -156,6 +159,13 @@ export default async function ClientesPage({
                           { label: "Nome", value: c.nome },
                           { label: "CPF", value: c.cpf },
                           { label: "RG", value: c.rg },
+                          {
+                            label: "Qualificação",
+                            value:
+                              [c.nacionalidade, c.estadoCivil, c.profissao]
+                                .filter(Boolean)
+                                .join(", ") || "—",
+                          },
                           { label: "E-mail", value: c.email },
                           { label: "Telefone", value: c.telefone },
                           {
