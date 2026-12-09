@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/auth";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject } from "@/lib/storage";
 
-export type LocacaoFormState = { ok?: boolean; error?: string } | undefined;
+export type LocacaoFormState = { ok?: boolean; id?: string; error?: string } | undefined;
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 const TIPOS_OK = [
@@ -293,7 +293,7 @@ export async function createLocacao(
   revalidatePath("/documentos");
   revalidatePath("/financas");
   revalidatePath("/dashboard");
-  return { ok: true };
+  return { ok: true, id: novaLocacaoId };
 }
 
 // Status do veículo derivado da situação da locação.

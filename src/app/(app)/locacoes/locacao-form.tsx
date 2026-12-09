@@ -9,6 +9,7 @@ import {
   type LocacaoFormState,
 } from "./actions";
 import { getDocumentoUrl, deleteDocumento } from "../documentos/actions";
+import { ContratoModal } from "./contrato-form";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Field } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -113,7 +114,7 @@ function LocacaoForm({
   clientes: Opcao[];
   atendentes: Opcao[];
   locacao?: LocacaoDTO;
-  onDone: () => void;
+  onDone: (novaId?: string) => void;
 }) {
   const isEdit = !!locacao;
   const router = useRouter();
@@ -127,7 +128,7 @@ function LocacaoForm({
 
   useEffect(() => {
     if (state?.ok) {
-      onDone();
+      onDone(state.id);
       router.refresh();
     }
   }, [state, onDone, router]);
@@ -446,7 +447,7 @@ function LocacaoForm({
       )}
 
       <div className="mt-4 flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button type="button" variant="outline" onClick={() => onDone()}>
           Cancelar
         </Button>
         <Button
@@ -466,14 +467,32 @@ export function NovaLocacaoButton(props: {
   atendentes: Opcao[];
 }) {
   const [open, setOpen] = useState(false);
+  const [contratoDe, setContratoDe] = useState<string | null>(null);
   return (
     <>
       <Button onClick={() => setOpen(true)}>
         <Plus className="h-4 w-4" /> Nova locação
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Nova locação" wide>
-        <LocacaoForm {...props} onDone={() => setOpen(false)} />
+        <p className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          Ao criar a locação, abre em seguida o contrato para completar os dados
+          da moto, checklist, testemunhas e fotos da vistoria.
+        </p>
+        <LocacaoForm
+          {...props}
+          onDone={(novaId) => {
+            setOpen(false);
+            if (novaId) setContratoDe(novaId);
+          }}
+        />
       </Modal>
+      {contratoDe && (
+        <ContratoModal
+          locacaoId={contratoDe}
+          titulo="nova locação"
+          onClose={() => setContratoDe(null)}
+        />
+      )}
     </>
   );
 }

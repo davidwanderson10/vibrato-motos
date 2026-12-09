@@ -388,6 +388,41 @@ function ContratoForm({
   );
 }
 
+/** Modal do contrato: carrega os dados da locação ao montar. */
+export function ContratoModal({
+  locacaoId,
+  titulo,
+  onClose,
+}: {
+  locacaoId: string;
+  titulo: string;
+  onClose: () => void;
+}) {
+  const [inicial, setInicial] = useState<ContratoInicial | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, start] = useTransition();
+
+  useEffect(() => {
+    start(async () => {
+      const r = await carregarContrato(locacaoId);
+      if ("error" in r) setErro(r.error);
+      else setInicial(r);
+    });
+  }, [locacaoId]);
+
+  return (
+    <Modal open onClose={onClose} title={`Contrato — ${titulo}`} wide>
+      {carregando || (!inicial && !erro) ? (
+        <p className="py-6 text-center text-sm text-muted">Carregando dados...</p>
+      ) : erro ? (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{erro}</p>
+      ) : (
+        <ContratoForm locacaoId={locacaoId} inicial={inicial!} onDone={onClose} />
+      )}
+    </Modal>
+  );
+}
+
 export function GerarContratoButton({
   locacaoId,
   titulo,
@@ -396,35 +431,12 @@ export function GerarContratoButton({
   titulo: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [inicial, setInicial] = useState<ContratoInicial | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [carregando, start] = useTransition();
-
-  function abrir() {
-    setOpen(true);
-    setInicial(null);
-    setErro(null);
-    start(async () => {
-      const r = await carregarContrato(locacaoId);
-      if ("error" in r) setErro(r.error);
-      else setInicial(r);
-    });
-  }
-
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={abrir} title="Gerar contrato">
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)} title="Gerar contrato">
         <FileSignature className="h-4 w-4" />
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`Contrato — ${titulo}`} wide>
-        {carregando || (!inicial && !erro) ? (
-          <p className="py-6 text-center text-sm text-muted">Carregando dados...</p>
-        ) : erro ? (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{erro}</p>
-        ) : (
-          <ContratoForm locacaoId={locacaoId} inicial={inicial!} onDone={() => setOpen(false)} />
-        )}
-      </Modal>
+      {open && <ContratoModal locacaoId={locacaoId} titulo={titulo} onClose={() => setOpen(false)} />}
     </>
   );
 }
