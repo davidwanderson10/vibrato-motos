@@ -25,6 +25,7 @@ import { datasVencimento, chaveDia, type Frequencia } from "@/lib/pagamentos";
 import { ReceberPagamento } from "./receber-pagamento";
 import { Calendario } from "./calendario";
 import { DespesasView } from "./despesas-view";
+import { dadosCobranca, cobrancaDe, buscarAtrasados, CobrarWhatsApp } from "./cobranca";
 
 type SP = { mes?: string; view?: string; aba?: string };
 
@@ -39,6 +40,10 @@ interface Item {
   recebidoData: string | null;
   recebidoForma: string | null;
   recebidoObs: string | null;
+  atrasoDias: number;
+  atrasoTotal: number | null;
+  atrasoObs: string | null;
+  whatsapp: string | null;
 }
 
 export default async function ChecklistPage({
@@ -77,10 +82,12 @@ export default async function ChecklistPage({
         OR: [{ dataEncerramento: null }, { dataEncerramento: { gte: inicioMes } }],
       },
       include: {
-        cliente: { select: { nome: true } },
+        cliente: { select: { nome: true, telefone: true } },
         veiculo: { select: { placa: true } },
       },
     });
+    const cobranca = await dadosCobranca(usuario.locadoraId);
+    const atrasados = await buscarAtrasados(usuario.locadoraId, cobranca);
 
     const pagos = await prisma.transacao.findMany({
       where: {
@@ -127,6 +134,16 @@ export default async function ChecklistPage({
       for (const dd of dues) {
         const dia = chaveDia(dd);
         const rec = recebidosMap.get(`${l.id}|${dia}`);
+        const cob = rec
+          ? null
+          : cobrancaDe(cobranca, {
+              cliente: l.cliente.nome,
+              telefone: l.cliente.telefone,
+              placa: l.veiculo.placa,
+              dia,
+              valor: Number(l.valorAluguel),
+            });
+        const at = cob?.atraso;
         itens.push({
           locacaoId: l.id,
           dia,
@@ -138,6 +155,13 @@ export default async function ChecklistPage({
           recebidoData: rec?.data ?? null,
           recebidoForma: rec?.forma ?? null,
           recebidoObs: rec?.obs ?? null,
+          atrasoDias: at?.dias ?? 0,
+          atrasoTotal: at && at.dias > 0 ? at.total : null,
+          atrasoObs:
+            at && at.dias > 0
+              ? `Multa ${formatBRL(at.multa)} + mora ${at.dias} dia(s) ${formatBRL(at.mora)}`
+              : null,
+          whatsapp: cob?.whatsapp ?? null,
         });
       }
     }
@@ -158,8 +182,46 @@ export default async function ChecklistPage({
       chips.set(i.dia, arr);
     }
 
+    const totalAtrasado = atrasados.reduce((s, a) => s + a.atraso.total, 0);
+
     alugueisContent = (
       <>
+        {atrasados.length > 0 && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50/60 p-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold text-danger">
+                Em atraso ({atrasados.length})
+              </h3>
+              <span className="text-sm text-muted">
+                Total com multa e mora hoje:{" "}
+                <strong className="text-foreground">{formatBRL(totalAtrasado)}</strong>
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <tbody>
+                  {atrasados.map((a) => (
+                    <tr key={`${a.locacaoId}-${a.dia}`} className="border-t border-red-100 first:border-t-0">
+                      <td className="whitespace-nowrap py-2 pr-3">{a.dia.split("-").reverse().join("/")}</td>
+                      <td className="py-2 pr-3 font-medium">{a.clienteNome}</td>
+                      <td className="py-2 pr-3">{a.veicPlaca}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-danger">
+                        {a.atraso.dias} {a.atraso.dias === 1 ? "dia" : "dias"}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-right">
+                        <span className="text-muted">{formatBRL(a.valor)} → </span>
+                        <strong>{formatBRL(a.atraso.total)}</strong>
+                      </td>
+                      <td className="py-2 text-right">
+                        <CobrarWhatsApp href={a.whatsapp} atrasado />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatCard label="Esperado no mês" value={formatBRL(totalEsperado)} />
           <StatCard label="Recebido" value={formatBRL(totalRecebido)} accent="success" />
@@ -184,6 +246,7 @@ export default async function ChecklistPage({
                 <Th>Veículo</Th>
                 <Th>Valor</Th>
                 <Th className="text-center">Recebido</Th>
+                <Th className="text-center">Cobrança</Th>
               </tr>
             </Thead>
             <tbody>
@@ -194,11 +257,21 @@ export default async function ChecklistPage({
                     <Td className="whitespace-nowrap">{`${d}/${m}/${y}`}</Td>
                     <Td className="font-medium">{i.clienteNome}</Td>
                     <Td>{i.veicPlaca}</Td>
-                    <Td>{formatBRL(i.valorEsperado)}</Td>
+                    <Td className="whitespace-nowrap">
+                      {formatBRL(i.valorEsperado)}
+                      {i.atrasoTotal != null && (
+                        <div className="text-xs text-danger">
+                          {i.atrasoDias} {i.atrasoDias === 1 ? "dia" : "dias"} de atraso → {formatBRL(i.atrasoTotal)}
+                        </div>
+                      )}
+                    </Td>
                     <Td className="text-center">
                       <div className="flex justify-center">
                         <ReceberPagamento {...i} variant="row" />
                       </div>
+                    </Td>
+                    <Td className="text-center">
+                      {!i.recebido && <CobrarWhatsApp href={i.whatsapp} atrasado={i.atrasoDias > 0} />}
                     </Td>
                   </Tr>
                 );

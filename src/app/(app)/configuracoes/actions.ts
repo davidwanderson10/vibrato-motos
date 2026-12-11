@@ -149,3 +149,33 @@ export async function alterarSenha(
 
   return { ok: true };
 }
+
+const cobrancaSchema = z.object({
+  multaAtraso: z.coerce.number({ message: "Multa inválida" }).min(0),
+  moraDiaria: z.coerce.number({ message: "Mora inválida" }).min(0),
+  chavePix: strNull,
+});
+
+/** Regra de encargos por atraso e chave Pix usada nas cobranças. */
+export async function updateCobranca(
+  _prev: CfgState,
+  formData: FormData,
+): Promise<CfgState> {
+  const usuario = await requireStaff();
+  const num = (k: string) => String(formData.get(k) ?? "").replace(",", ".");
+  const parsed = cobrancaSchema.safeParse({
+    multaAtraso: num("multaAtraso"),
+    moraDiaria: num("moraDiaria"),
+    chavePix: String(formData.get("chavePix") ?? "").trim(),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  }
+  await prisma.locadora.update({
+    where: { id: usuario.locadoraId },
+    data: parsed.data,
+  });
+  revalidatePath("/configuracoes");
+  revalidatePath("/checklist");
+  return { ok: true };
+}

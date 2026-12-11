@@ -4,6 +4,7 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   updateLocadora,
+  updateCobranca,
   alterarPerfil,
   alterarEmail,
   alterarSenha,
@@ -209,6 +210,58 @@ export function SenhaForm() {
           <div className="flex justify-end">
             <Button type="submit" disabled={pending}>
               {pending ? "Alterando..." : "Alterar senha"}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function CobrancaForm({
+  multaAtraso,
+  moraDiaria,
+  chavePix,
+}: {
+  multaAtraso: string;
+  moraDiaria: string;
+  chavePix: string | null;
+}) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState<CfgState, FormData>(
+    updateCobranca,
+    undefined,
+  );
+  useEffect(() => {
+    if (state?.ok) router.refresh();
+  }, [state, router]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Cobrança de aluguel</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form action={action}>
+          <Feedback state={state} />
+          <p className="mb-3 text-sm text-muted">
+            Encargos por atraso usados no Checklist e na mensagem de cobrança pelo
+            WhatsApp (cláusula de atraso do contrato).
+          </p>
+          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+            <Field label="Multa por atraso (R$)" htmlFor="multaAtraso">
+              <Input id="multaAtraso" name="multaAtraso" type="number" step="0.01" min="0" required defaultValue={multaAtraso} />
+            </Field>
+            <Field label="Mora por dia (R$)" htmlFor="moraDiaria">
+              <Input id="moraDiaria" name="moraDiaria" type="number" step="0.01" min="0" required defaultValue={moraDiaria} />
+            </Field>
+            <Field label="Chave Pix" htmlFor="chavePix">
+              <Input id="chavePix" name="chavePix" defaultValue={chavePix ?? ""} placeholder="CNPJ, e-mail, telefone..." />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={pending}>
+              {pending ? "Salvando..." : "Salvar"}
             </Button>
           </div>
         </form>

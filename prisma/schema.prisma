@@ -150,6 +150,10 @@ model Locadora {
   endereco    String?
   logoUrl     String?  @map("logo_url")
   plano       String?
+  // Cobrança de aluguel em atraso (cláusula do contrato): multa fixa + mora por dia.
+  multaAtraso Decimal  @default(20) @map("multa_atraso") @db.Decimal(12, 2)
+  moraDiaria  Decimal  @default(10) @map("mora_diaria") @db.Decimal(12, 2)
+  chavePix    String?  @map("chave_pix")
   criadoEm    DateTime @default(now()) @map("criado_em")
 
   usuarios       Usuario[]

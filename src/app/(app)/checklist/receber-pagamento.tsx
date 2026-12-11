@@ -21,6 +21,8 @@ export interface ReceberProps {
   recebidoData?: string | null; // yyyy-mm-dd
   recebidoForma?: string | null;
   recebidoObs?: string | null;
+  atrasoTotal?: number | null; // valor com multa e mora, se atrasado
+  atrasoObs?: string | null;
   variant?: "row" | "chip";
 }
 
@@ -42,24 +44,28 @@ export function ReceberPagamento(props: ReceberProps) {
     recebidoData,
     recebidoForma,
     recebidoObs,
+    atrasoTotal,
+    atrasoObs,
     variant = "row",
   } = props;
+  const valorSugerido = recebido || atrasoTotal == null ? valorEsperado : String(atrasoTotal);
+  const obsSugerida = recebido ? recebidoObs : atrasoObs;
 
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
 
-  const [valor, setValor] = useState(recebidoValor ?? valorEsperado);
+  const [valor, setValor] = useState(recebidoValor ?? valorSugerido);
   const [data, setData] = useState(recebidoData ?? hoje());
   const [forma, setForma] = useState(recebidoForma ?? "pix");
-  const [obs, setObs] = useState(recebidoObs ?? "");
+  const [obs, setObs] = useState(obsSugerida ?? "");
 
   function abrir() {
     // (re)inicializa os campos ao abrir
-    setValor(recebidoValor ?? valorEsperado);
+    setValor(recebidoValor ?? valorSugerido);
     setData(recebidoData ?? hoje());
     setForma(recebidoForma ?? "pix");
-    setObs(recebidoObs ?? "");
+    setObs(obsSugerida ?? "");
     setOpen(true);
   }
 
@@ -141,6 +147,13 @@ export function ReceberPagamento(props: ReceberProps) {
           <strong className="text-foreground">
             {formatBRL(valorEsperado)}
           </strong>
+          {!recebido && atrasoTotal != null && (
+            <>
+              {" "}· com atraso{" "}
+              <strong className="text-danger">{formatBRL(atrasoTotal)}</strong>{" "}
+              <span className="text-xs">({atrasoObs})</span>
+            </>
+          )}
         </p>
 
         <Field label="Valor recebido (R$)" htmlFor="rp-valor" hint="Ajuste se houve multa, juros ou desconto.">

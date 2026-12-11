@@ -5,6 +5,7 @@ import { presignedGetUrl } from "@/lib/storage";
 import { PageHeader } from "@/components/app-shell/page-header";
 import {
   DadosLocadoraForm,
+  CobrancaForm,
   PerfilForm,
   EmailForm,
   SenhaForm,
@@ -53,6 +54,15 @@ export default async function ConfiguracoesPage() {
                 endereco: locadora.endereco,
               }}
               logoUrl={logoUrl}
+            />
+          </div>
+        )}
+        {!investidor && (
+          <div className="lg:col-span-2">
+            <CobrancaForm
+              multaAtraso={locadora.multaAtraso.toString()}
+              moraDiaria={locadora.moraDiaria.toString()}
+              chavePix={locadora.chavePix}
             />
           </div>
         )}
