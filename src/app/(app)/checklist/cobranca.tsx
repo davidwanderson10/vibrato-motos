@@ -11,7 +11,7 @@ import {
   type Atraso,
   type RegraAtraso,
 } from "@/lib/cobranca";
-import { pixCopiaECola } from "@/lib/pix";
+import { tokenPagamento } from "@/lib/link-pagamento";
 import { cn } from "@/lib/utils";
 
 
@@ -20,9 +20,10 @@ export interface DadosCobranca {
   chavePix: string | null;
   pixCidade: string;
   locadora: string;
+  origem: string; // https://host do app, para montar o link de pagamento
 }
 
-export async function dadosCobranca(locadoraId: string): Promise<DadosCobranca> {
+export async function dadosCobranca(locadoraId: string, origem: string): Promise<DadosCobranca> {
   const l = await prisma.locadora.findUniqueOrThrow({
     where: { id: locadoraId },
     select: { nome: true, multaAtraso: true, moraDiaria: true, chavePix: true, pixCidade: true },
@@ -32,6 +33,7 @@ export async function dadosCobranca(locadoraId: string): Promise<DadosCobranca> 
     chavePix: l.chavePix,
     pixCidade: l.pixCidade,
     locadora: l.nome,
+    origem,
   };
 }
 
@@ -72,6 +74,7 @@ export const somaPendencias = (ps: Pendencia[] | undefined) =>
 export function cobrancaDe(
   c: DadosCobranca,
   p: {
+    locacaoId: string;
     cliente: string;
     telefone: string | null;
     placa: string;
@@ -85,16 +88,7 @@ export function cobrancaDe(
     ? calcularAtraso(p.dia, p.valor, c.regra, hoje)
     : { dias: 0, multa: 0, mora: 0, total: 0 };
   const total = Math.round((atraso.total + (p.pendente ?? 0)) * 100) / 100;
-  const pix =
-    c.chavePix && total > 0
-      ? pixCopiaECola({
-          chave: c.chavePix,
-          nome: c.locadora,
-          cidade: c.pixCidade,
-          valor: total,
-          txid: `${p.placa}${(p.dia ?? hoje).replace(/-/g, "")}`,
-        })
-      : null;
+  const link = c.chavePix && total > 0 ? `${c.origem}/pagar/${tokenPagamento(p.locacaoId, p.dia)}` : null;
   const tel = telefoneWhatsApp(p.telefone);
   const texto = mensagemCobranca({
     cliente: p.cliente,
@@ -105,7 +99,7 @@ export function cobrancaDe(
     atraso,
     regra: c.regra,
     pendente: p.pendente,
-    pix,
+    link,
     hoje,
   });
   return { atraso, total, whatsapp: tel ? linkWhatsApp(tel, texto) : null };
@@ -178,6 +172,7 @@ export async function buscarAtrasados(
       // Os encargos em aberto entram na cobrança do primeiro aluguel atrasado.
       const pendente = comAtraso.has(l.id) ? 0 : somaPendencias(pendencias.get(l.id));
       const { atraso, total, whatsapp } = cobrancaDe(c, {
+        locacaoId: l.id,
         cliente: l.cliente.nome,
         telefone: l.cliente.telefone,
         placa: l.veiculo.placa,
@@ -201,6 +196,7 @@ export async function buscarAtrasados(
     for (const l of ls) {
       const pendente = somaPendencias(pendencias.get(l.id));
       const { atraso, total, whatsapp } = cobrancaDe(c, {
+        locacaoId: l.id,
         cliente: l.cliente.nome,
         telefone: l.cliente.telefone,
         placa: l.veiculo.placa,

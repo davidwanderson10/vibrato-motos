@@ -72,7 +72,7 @@ export function mensagemCobranca(p: {
   atraso: Atraso;
   regra: RegraAtraso;
   pendente?: number; // encargos em aberto de atrasos anteriores
-  pix: string | null; // Pix copia e cola com o valor total
+  link: string | null; // página de pagamento (QR Code + copia e cola, valor do dia)
   hoje?: string;
 }): string {
   const nome = p.cliente.trim().split(/\s+/)[0];
@@ -82,19 +82,17 @@ export function mensagemCobranca(p: {
   const total = (p.vencimento ? p.atraso.total : 0) + pendente;
   const ola = `Olá, ${primeiro}! Aqui é da ${p.locadora}.\n\n`;
   const linhaPendente = pendente > 0 ? `Encargos em aberto de atraso anterior: ${formatBRL(pendente)}\n` : "";
-  const pix = p.pix
-    ? `\n\nPague com o Pix copia e cola abaixo (o valor de ${formatBRL(total)} já vem preenchido):`
+  const pix = p.link
+    ? `\n\nPara pagar com Pix (QR Code ou copia e cola, valor já calculado), acesse:\n${p.link}`
     : "";
   const fim = "\n\nDepois de pagar, envie o comprovante por aqui. Obrigado!";
-  const codigo = p.pix ? `\n\n${p.pix}` : "";
 
   if (!p.vencimento) {
     return (
       ola +
       `Consta em aberto o valor de ${formatBRL(pendente)} referente a multa e mora por atraso no aluguel da moto ${p.placa}, conforme o contrato.` +
       pix +
-      fim +
-      codigo
+      fim
     );
   }
   if (p.atraso.dias === 0) {
@@ -104,8 +102,7 @@ export function mensagemCobranca(p: {
       `Lembrete: o aluguel da moto ${p.placa} ${quando}, no valor de ${formatBRL(p.valor)}.` +
       (pendente > 0 ? `\n${linhaPendente}*Total: ${formatBRL(total)}*` : "") +
       pix +
-      fim +
-      codigo
+      fim
     );
   }
   const d = p.atraso.dias;
@@ -121,8 +118,7 @@ export function mensagemCobranca(p: {
     `A cada dia de atraso são acrescidos mais ${formatBRL(p.regra.moraDia)}, conforme o contrato. ` +
     `Pagamento só do aluguel deixa a multa e a mora em aberto para a próxima cobrança.` +
     pix +
-    fim +
-    codigo
+    fim
   );
 }
 

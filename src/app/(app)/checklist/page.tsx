@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import {
   startOfMonth,
   endOfMonth,
@@ -94,7 +95,10 @@ export default async function ChecklistPage({
         veiculo: { select: { placa: true } },
       },
     });
-    const cobranca = await dadosCobranca(usuario.locadoraId);
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+    const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    const cobranca = await dadosCobranca(usuario.locadoraId, `${proto}://${host}`);
     const pendencias = await pendenciasPorLocacao(usuario.locadoraId);
     const atrasados = await buscarAtrasados(usuario.locadoraId, cobranca, pendencias);
 
@@ -146,6 +150,7 @@ export default async function ChecklistPage({
         const cob = rec
           ? null
           : cobrancaDe(cobranca, {
+              locacaoId: l.id,
               cliente: l.cliente.nome,
               telefone: l.cliente.telefone,
               placa: l.veiculo.placa,
