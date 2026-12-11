@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { compressImage } from "@/lib/compress-image";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { saveVeiculo, type VeiculoFormState } from "./actions";
@@ -61,7 +62,20 @@ function VeiculoForm({
   const v = veiculo;
 
   return (
-    <form action={formAction}>
+    <form
+      onSubmit={(e) => {
+        // Reduz fotos no navegador: a Vercel limita o envio a 4,5 MB.
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        void (async () => {
+          for (const campo of ["crlv", "fotoModelo"]) {
+            const f = fd.get(campo);
+            if (f instanceof File && f.size > 0) fd.set(campo, await compressImage(f));
+          }
+          startTransition(() => formAction(fd));
+        })();
+      }}
+    >
       {v && <input type="hidden" name="id" value={v.id} />}
 
       <div className="grid grid-cols-2 gap-3">
