@@ -222,10 +222,12 @@ export function CobrancaForm({
   multaAtraso,
   moraDiaria,
   chavePix,
+  pixCidade,
 }: {
   multaAtraso: string;
   moraDiaria: string;
   chavePix: string | null;
+  pixCidade: string;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<CfgState, FormData>(
@@ -246,9 +248,10 @@ export function CobrancaForm({
           <Feedback state={state} />
           <p className="mb-3 text-sm text-muted">
             Encargos por atraso usados no Checklist e na mensagem de cobrança pelo
-            WhatsApp (cláusula de atraso do contrato).
+            WhatsApp (cláusula de atraso do contrato). Com a chave Pix, a mensagem leva
+            um Pix copia e cola com o valor total já preenchido.
           </p>
-          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-4">
             <Field label="Multa por atraso (R$)" htmlFor="multaAtraso">
               <Input id="multaAtraso" name="multaAtraso" type="number" step="0.01" min="0" required defaultValue={multaAtraso} />
             </Field>
@@ -257,6 +260,9 @@ export function CobrancaForm({
             </Field>
             <Field label="Chave Pix" htmlFor="chavePix">
               <Input id="chavePix" name="chavePix" defaultValue={chavePix ?? ""} placeholder="CNPJ, e-mail, telefone..." />
+            </Field>
+            <Field label="Cidade (Pix)" htmlFor="pixCidade">
+              <Input id="pixCidade" name="pixCidade" required defaultValue={pixCidade} />
             </Field>
           </div>
           <div className="flex justify-end">

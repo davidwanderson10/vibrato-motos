@@ -154,6 +154,7 @@ model Locadora {
   multaAtraso Decimal  @default(20) @map("multa_atraso") @db.Decimal(12, 2)
   moraDiaria  Decimal  @default(10) @map("mora_diaria") @db.Decimal(12, 2)
   chavePix    String?  @map("chave_pix")
+  pixCidade   String   @default("Fortaleza") @map("pix_cidade")
   criadoEm    DateTime @default(now()) @map("criado_em")
 
   usuarios       Usuario[]

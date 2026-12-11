@@ -58,44 +58,71 @@ export function telefoneWhatsApp(tel: string | null | undefined): string | null 
 
 const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 
+/** Observação que identifica os encargos em aberto de um aluguel (aaaa-mm-dd). */
+export function marcaEncargos(dia: string): string {
+  return `Encargos em aberto — aluguel ${dataBR(dia)}`;
+}
+
 export function mensagemCobranca(p: {
   cliente: string;
   locadora: string;
   placa: string;
-  vencimento: string; // aaaa-mm-dd
+  vencimento: string | null; // aaaa-mm-dd; null = só encargos em aberto
   valor: number;
   atraso: Atraso;
   regra: RegraAtraso;
-  chavePix: string | null;
+  pendente?: number; // encargos em aberto de atrasos anteriores
+  pix: string | null; // Pix copia e cola com o valor total
   hoje?: string;
 }): string {
   const nome = p.cliente.trim().split(/\s+/)[0];
   const primeiro = nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
   const hoje = p.hoje ?? hojeLocal();
-  const pix = p.chavePix ? `\n\nChave Pix: ${p.chavePix}` : "";
+  const pendente = p.pendente ?? 0;
+  const total = (p.vencimento ? p.atraso.total : 0) + pendente;
+  const ola = `Olá, ${primeiro}! Aqui é da ${p.locadora}.\n\n`;
+  const linhaPendente = pendente > 0 ? `Encargos em aberto de atraso anterior: ${formatBRL(pendente)}\n` : "";
+  const pix = p.pix
+    ? `\n\nPague com o Pix copia e cola abaixo (o valor de ${formatBRL(total)} já vem preenchido):`
+    : "";
   const fim = "\n\nDepois de pagar, envie o comprovante por aqui. Obrigado!";
+  const codigo = p.pix ? `\n\n${p.pix}` : "";
 
+  if (!p.vencimento) {
+    return (
+      ola +
+      `Consta em aberto o valor de ${formatBRL(pendente)} referente a multa e mora por atraso no aluguel da moto ${p.placa}, conforme o contrato.` +
+      pix +
+      fim +
+      codigo
+    );
+  }
   if (p.atraso.dias === 0) {
     const quando = p.vencimento === hoje ? "vence hoje" : `vence em ${dataBR(p.vencimento)}`;
     return (
-      `Olá, ${primeiro}! Aqui é da ${p.locadora}.\n\n` +
+      ola +
       `Lembrete: o aluguel da moto ${p.placa} ${quando}, no valor de ${formatBRL(p.valor)}.` +
+      (pendente > 0 ? `\n${linhaPendente}*Total: ${formatBRL(total)}*` : "") +
       pix +
-      fim
+      fim +
+      codigo
     );
   }
   const d = p.atraso.dias;
   return (
-    `Olá, ${primeiro}! Aqui é da ${p.locadora}.\n\n` +
+    ola +
     `O aluguel da moto ${p.placa} venceu em ${dataBR(p.vencimento)} e ainda não identificamos o pagamento ` +
     `(${d} ${d === 1 ? "dia" : "dias"} de atraso).\n\n` +
     `Aluguel: ${formatBRL(p.valor)}\n` +
     `Multa por atraso: ${formatBRL(p.atraso.multa)}\n` +
     `Mora (${d} × ${formatBRL(p.regra.moraDia)}): ${formatBRL(p.atraso.mora)}\n` +
-    `*Total para pagamento hoje: ${formatBRL(p.atraso.total)}*\n\n` +
-    `A cada dia de atraso são acrescidos mais ${formatBRL(p.regra.moraDia)}, conforme o contrato.` +
+    linhaPendente +
+    `*Total para pagamento hoje: ${formatBRL(total)}*\n\n` +
+    `A cada dia de atraso são acrescidos mais ${formatBRL(p.regra.moraDia)}, conforme o contrato. ` +
+    `Pagamento só do aluguel deixa a multa e a mora em aberto para a próxima cobrança.` +
     pix +
-    fim
+    fim +
+    codigo
   );
 }
 

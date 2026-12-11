@@ -25,7 +25,14 @@ import { datasVencimento, chaveDia, type Frequencia } from "@/lib/pagamentos";
 import { ReceberPagamento } from "./receber-pagamento";
 import { Calendario } from "./calendario";
 import { DespesasView } from "./despesas-view";
-import { dadosCobranca, cobrancaDe, buscarAtrasados, CobrarWhatsApp } from "./cobranca";
+import {
+  dadosCobranca,
+  cobrancaDe,
+  buscarAtrasados,
+  pendenciasPorLocacao,
+  somaPendencias,
+  CobrarWhatsApp,
+} from "./cobranca";
 
 type SP = { mes?: string; view?: string; aba?: string };
 
@@ -44,6 +51,7 @@ interface Item {
   atrasoTotal: number | null;
   atrasoObs: string | null;
   whatsapp: string | null;
+  pendente: number; // encargos em aberto da locação
 }
 
 export default async function ChecklistPage({
@@ -87,7 +95,8 @@ export default async function ChecklistPage({
       },
     });
     const cobranca = await dadosCobranca(usuario.locadoraId);
-    const atrasados = await buscarAtrasados(usuario.locadoraId, cobranca);
+    const pendencias = await pendenciasPorLocacao(usuario.locadoraId);
+    const atrasados = await buscarAtrasados(usuario.locadoraId, cobranca, pendencias);
 
     const pagos = await prisma.transacao.findMany({
       where: {
@@ -142,6 +151,7 @@ export default async function ChecklistPage({
               placa: l.veiculo.placa,
               dia,
               valor: Number(l.valorAluguel),
+              pendente: somaPendencias(pendencias.get(l.id)),
             });
         const at = cob?.atraso;
         itens.push({
@@ -162,6 +172,7 @@ export default async function ChecklistPage({
               ? `Multa ${formatBRL(at.multa)} + mora ${at.dias} dia(s) ${formatBRL(at.mora)}`
               : null,
           whatsapp: cob?.whatsapp ?? null,
+          pendente: somaPendencias(pendencias.get(l.id)),
         });
       }
     }
@@ -178,11 +189,11 @@ export default async function ChecklistPage({
     const chips = new Map<string, React.ReactNode[]>();
     for (const i of itens) {
       const arr = chips.get(i.dia) ?? [];
-      arr.push(<ReceberPagamento key={`${i.locacaoId}-${i.dia}`} {...i} variant="chip" />);
+      arr.push(<ReceberPagamento key={`${i.locacaoId}-${i.dia}`} {...i} regra={cobranca.regra} variant="chip" />);
       chips.set(i.dia, arr);
     }
 
-    const totalAtrasado = atrasados.reduce((s, a) => s + a.atraso.total, 0);
+    const totalAtrasado = atrasados.reduce((s, a) => s + a.total, 0);
 
     alugueisContent = (
       <>
@@ -202,15 +213,20 @@ export default async function ChecklistPage({
                 <tbody>
                   {atrasados.map((a) => (
                     <tr key={`${a.locacaoId}-${a.dia}`} className="border-t border-red-100 first:border-t-0">
-                      <td className="whitespace-nowrap py-2 pr-3">{a.dia.split("-").reverse().join("/")}</td>
+                      <td className="whitespace-nowrap py-2 pr-3">
+                        {a.dia ? a.dia.split("-").reverse().join("/") : "Encargos em aberto"}
+                      </td>
                       <td className="py-2 pr-3 font-medium">{a.clienteNome}</td>
                       <td className="py-2 pr-3">{a.veicPlaca}</td>
                       <td className="whitespace-nowrap py-2 pr-3 text-danger">
-                        {a.atraso.dias} {a.atraso.dias === 1 ? "dia" : "dias"}
+                        {a.dia ? `${a.atraso.dias} ${a.atraso.dias === 1 ? "dia" : "dias"}` : "—"}
                       </td>
                       <td className="whitespace-nowrap py-2 pr-3 text-right">
-                        <span className="text-muted">{formatBRL(a.valor)} → </span>
-                        <strong>{formatBRL(a.atraso.total)}</strong>
+                        {a.dia && <span className="text-muted">{formatBRL(a.valor)} → </span>}
+                        <strong>{formatBRL(a.total)}</strong>
+                        {a.dia && a.pendente > 0 && (
+                          <div className="text-xs text-muted">inclui {formatBRL(a.pendente)} em aberto</div>
+                        )}
                       </td>
                       <td className="py-2 text-right">
                         <CobrarWhatsApp href={a.whatsapp} atrasado />
@@ -267,7 +283,7 @@ export default async function ChecklistPage({
                     </Td>
                     <Td className="text-center">
                       <div className="flex justify-center">
-                        <ReceberPagamento {...i} variant="row" />
+                        <ReceberPagamento {...i} regra={cobranca.regra} variant="row" />
                       </div>
                     </Td>
                     <Td className="text-center">

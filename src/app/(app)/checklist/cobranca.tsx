@@ -11,33 +11,90 @@ import {
   type Atraso,
   type RegraAtraso,
 } from "@/lib/cobranca";
+import { pixCopiaECola } from "@/lib/pix";
 import { cn } from "@/lib/utils";
+
 
 export interface DadosCobranca {
   regra: RegraAtraso;
   chavePix: string | null;
+  pixCidade: string;
   locadora: string;
 }
 
 export async function dadosCobranca(locadoraId: string): Promise<DadosCobranca> {
   const l = await prisma.locadora.findUniqueOrThrow({
     where: { id: locadoraId },
-    select: { nome: true, multaAtraso: true, moraDiaria: true, chavePix: true },
+    select: { nome: true, multaAtraso: true, moraDiaria: true, chavePix: true, pixCidade: true },
   });
   return {
     regra: { multa: Number(l.multaAtraso), moraDia: Number(l.moraDiaria) },
     chavePix: l.chavePix,
+    pixCidade: l.pixCidade,
     locadora: l.nome,
   };
 }
 
+export interface Pendencia {
+  id: string;
+  valor: number;
+  obs: string;
+}
+
+/** Encargos (multa/mora) lançados como pendentes, por locação. */
+export async function pendenciasPorLocacao(
+  locadoraId: string,
+): Promise<Map<string, Pendencia[]>> {
+  const out = new Map<string, Pendencia[]>();
+  const ts = await prisma.transacao.findMany({
+    where: {
+      locadoraId,
+      tipo: "entrada",
+      categoria: "multa_atraso",
+      status: "pendente",
+      locacaoId: { not: null },
+    },
+    select: { id: true, locacaoId: true, valor: true, observacao: true },
+    orderBy: { dataVencimento: "asc" },
+  });
+  for (const t of ts) {
+    const arr = out.get(t.locacaoId!) ?? [];
+    arr.push({ id: t.id, valor: Number(t.valor), obs: t.observacao ?? "Encargos em aberto" });
+    out.set(t.locacaoId!, arr);
+  }
+  return out;
+}
+
+export const somaPendencias = (ps: Pendencia[] | undefined) =>
+  Math.round((ps ?? []).reduce((s, p) => s + p.valor, 0) * 100) / 100;
+
 /** Encargos de hoje + link do WhatsApp com a mensagem pronta para um aluguel pendente. */
 export function cobrancaDe(
   c: DadosCobranca,
-  p: { cliente: string; telefone: string | null; placa: string; dia: string; valor: number },
-): { atraso: Atraso; whatsapp: string | null } {
+  p: {
+    cliente: string;
+    telefone: string | null;
+    placa: string;
+    dia: string | null; // null = cobrar só os encargos em aberto
+    valor: number;
+    pendente?: number;
+  },
+): { atraso: Atraso; total: number; whatsapp: string | null } {
   const hoje = hojeLocal();
-  const atraso = calcularAtraso(p.dia, p.valor, c.regra, hoje);
+  const atraso = p.dia
+    ? calcularAtraso(p.dia, p.valor, c.regra, hoje)
+    : { dias: 0, multa: 0, mora: 0, total: 0 };
+  const total = Math.round((atraso.total + (p.pendente ?? 0)) * 100) / 100;
+  const pix =
+    c.chavePix && total > 0
+      ? pixCopiaECola({
+          chave: c.chavePix,
+          nome: c.locadora,
+          cidade: c.pixCidade,
+          valor: total,
+          txid: `${p.placa}${(p.dia ?? hoje).replace(/-/g, "")}`,
+        })
+      : null;
   const tel = telefoneWhatsApp(p.telefone);
   const texto = mensagemCobranca({
     cliente: p.cliente,
@@ -47,15 +104,18 @@ export function cobrancaDe(
     valor: p.valor,
     atraso,
     regra: c.regra,
-    chavePix: c.chavePix,
+    pendente: p.pendente,
+    pix,
     hoje,
   });
-  return { atraso, whatsapp: tel ? linkWhatsApp(tel, texto) : null };
+  return { atraso, total, whatsapp: tel ? linkWhatsApp(tel, texto) : null };
 }
 
 export interface Atrasado {
   locacaoId: string;
-  dia: string;
+  dia: string | null; // null = só encargos em aberto
+  pendente: number;
+  total: number;
   clienteNome: string;
   veicPlaca: string;
   valor: number;
@@ -70,6 +130,7 @@ export interface Atrasado {
 export async function buscarAtrasados(
   locadoraId: string,
   c: DadosCobranca,
+  pendencias: Map<string, Pendencia[]>,
   janela = 45,
 ): Promise<Atrasado[]> {
   const [y, m, d] = hojeLocal().split("-").map(Number);
@@ -101,6 +162,7 @@ export async function buscarAtrasados(
   const feitos = new Set(pagos.map((p) => `${p.locacaoId}|${chaveDia(p.dataVencimento!)}`));
 
   const out: Atrasado[] = [];
+  const comAtraso = new Set<string>();
   for (const l of locacoes) {
     const fim = l.dataEncerramento && l.dataEncerramento < ontem ? l.dataEncerramento : ontem;
     const datas = datasVencimento(
@@ -113,18 +175,43 @@ export async function buscarAtrasados(
       const dia = chaveDia(dd);
       if (feitos.has(`${l.id}|${dia}`)) continue;
       const valor = Number(l.valorAluguel);
-      const { atraso, whatsapp } = cobrancaDe(c, {
+      // Os encargos em aberto entram na cobrança do primeiro aluguel atrasado.
+      const pendente = comAtraso.has(l.id) ? 0 : somaPendencias(pendencias.get(l.id));
+      const { atraso, total, whatsapp } = cobrancaDe(c, {
         cliente: l.cliente.nome,
         telefone: l.cliente.telefone,
         placa: l.veiculo.placa,
         dia,
         valor,
+        pendente,
       });
       if (atraso.dias === 0) continue;
-      out.push({ locacaoId: l.id, dia, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor, atraso, whatsapp });
+      comAtraso.add(l.id);
+      out.push({ locacaoId: l.id, dia, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor, atraso, whatsapp });
     }
   }
-  return out.sort((a, b) => a.dia.localeCompare(b.dia));
+
+  // Locações sem aluguel atrasado, mas com encargos em aberto.
+  const semAtraso = [...pendencias.keys()].filter((id) => !comAtraso.has(id));
+  if (semAtraso.length) {
+    const ls = await prisma.locacao.findMany({
+      where: { id: { in: semAtraso }, locadoraId },
+      include: { cliente: { select: { nome: true, telefone: true } }, veiculo: { select: { placa: true } } },
+    });
+    for (const l of ls) {
+      const pendente = somaPendencias(pendencias.get(l.id));
+      const { atraso, total, whatsapp } = cobrancaDe(c, {
+        cliente: l.cliente.nome,
+        telefone: l.cliente.telefone,
+        placa: l.veiculo.placa,
+        dia: null,
+        valor: 0,
+        pendente,
+      });
+      out.push({ locacaoId: l.id, dia: null, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor: 0, atraso, whatsapp });
+    }
+  }
+  return out.sort((a, b) => (a.dia ?? "0").localeCompare(b.dia ?? "0"));
 }
 
 /** Botão que abre o WhatsApp do locatário com a mensagem de cobrança pronta. */

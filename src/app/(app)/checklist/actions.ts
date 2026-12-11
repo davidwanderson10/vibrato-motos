@@ -5,6 +5,7 @@ import { addDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { parseDateOnly } from "@/lib/utils";
+import { marcaEncargos } from "@/lib/cobranca";
 
 const FORMAS = [
   "pix",
@@ -32,6 +33,10 @@ export async function receberPagamento(
   dataPagamento: string | null, // yyyy-mm-dd
   formaPagamento: string | null,
   observacao: string | null,
+  opcoes?: {
+    encargosEmAberto?: number; // diferença não paga (multa/mora) que fica pendente
+    quitarPendencias?: boolean; // recebeu junto os encargos em aberto anteriores
+  },
 ) {
   const usuario = await requireStaff();
 
@@ -81,8 +86,54 @@ export async function receberPagamento(
     });
   }
 
+  // Encargos (multa/mora) não pagos deste aluguel ficam em aberto nas Finanças.
+  const marca = marcaEncargos(dia);
+  const encargos = await prisma.transacao.findFirst({
+    where: { locadoraId: usuario.locadoraId, locacaoId, categoria: "multa_atraso", observacao: marca },
+    select: { id: true, status: true },
+  });
+  const emAberto = Math.round(Math.max(0, opcoes?.encargosEmAberto ?? 0) * 100) / 100;
+  if (emAberto > 0) {
+    if (!encargos) {
+      await prisma.transacao.create({
+        data: {
+          locadoraId: usuario.locadoraId,
+          locacaoId,
+          veiculoId: locacao.veiculoId,
+          tipo: "entrada",
+          categoria: "multa_atraso",
+          valor: emAberto,
+          dataVencimento: pagoEm,
+          status: "pendente",
+          observacao: marca,
+        },
+      });
+    } else if (encargos.status === "pendente") {
+      await prisma.transacao.update({
+        where: { id: encargos.id },
+        data: { valor: emAberto, dataVencimento: pagoEm },
+      });
+    }
+  } else if (encargos?.status === "pendente") {
+    await prisma.transacao.delete({ where: { id: encargos.id } });
+  }
+
+  if (opcoes?.quitarPendencias) {
+    await prisma.transacao.updateMany({
+      where: {
+        locadoraId: usuario.locadoraId,
+        locacaoId,
+        categoria: "multa_atraso",
+        status: "pendente",
+        NOT: { observacao: marca },
+      },
+      data: { status: "pago", dataPagamento: pagoEm, formaPagamento: forma as never },
+    });
+  }
+
   revalidatePath("/checklist");
   revalidatePath("/financas");
+  revalidatePath("/dashboard");
 }
 
 /** Remove o recebimento (volta o aluguel para pendente). */
@@ -95,6 +146,15 @@ export async function desmarcarPagamento(locacaoId: string, dia: string) {
       locacaoId,
       categoria: "aluguel",
       dataVencimento: { gte: inicio, lt: fim },
+    },
+  });
+  await prisma.transacao.deleteMany({
+    where: {
+      locadoraId: usuario.locadoraId,
+      locacaoId,
+      categoria: "multa_atraso",
+      status: "pendente",
+      observacao: marcaEncargos(dia),
     },
   });
   revalidatePath("/checklist");

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select, Field } from "@/components/ui/input";
 import { formatBRL, cn } from "@/lib/utils";
 import { formaPagamentoLabel } from "@/lib/enums";
+import { calcularAtraso, hojeLocal, type RegraAtraso } from "@/lib/cobranca";
 
 export interface ReceberProps {
   locacaoId: string;
@@ -23,14 +24,12 @@ export interface ReceberProps {
   recebidoObs?: string | null;
   atrasoTotal?: number | null; // valor com multa e mora, se atrasado
   atrasoObs?: string | null;
+  regra?: RegraAtraso;
+  pendente?: number; // encargos em aberto (de outros aluguéis) desta locação
   variant?: "row" | "chip";
 }
 
-function hoje(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const hoje = () => hojeLocal();
 
 export function ReceberPagamento(props: ReceberProps) {
   const {
@@ -46,6 +45,8 @@ export function ReceberPagamento(props: ReceberProps) {
     recebidoObs,
     atrasoTotal,
     atrasoObs,
+    regra,
+    pendente = 0,
     variant = "row",
   } = props;
   const valorSugerido = recebido || atrasoTotal == null ? valorEsperado : String(atrasoTotal);
@@ -59,13 +60,37 @@ export function ReceberPagamento(props: ReceberProps) {
   const [data, setData] = useState(recebidoData ?? hoje());
   const [forma, setForma] = useState(recebidoForma ?? "pix");
   const [obs, setObs] = useState(obsSugerida ?? "");
+  const [obsManual, setObsManual] = useState(false);
+  const [deixarAberto, setDeixarAberto] = useState(true);
+  const [quitar, setQuitar] = useState(false);
+
+  // Devido na data do pagamento (aluguel + multa + mora) e o que faltou.
+  const devido = regra ? calcularAtraso(dia, Number(valorEsperado), regra, data) : null;
+  const falta =
+    devido && devido.dias > 0 ? Math.round((devido.total - Number(valor || 0)) * 100) / 100 : 0;
+  const encargosFalta = Math.min(falta, devido ? devido.multa + devido.mora : 0);
+
+  /** Observação automática conforme o que foi pago (até o usuário editar). */
+  function obsAuto(v: string, d: string): string {
+    if (!regra) return obsSugerida ?? "";
+    const a = calcularAtraso(dia, Number(valorEsperado), regra, d);
+    if (a.dias === 0) return "";
+    const enc = `multa ${formatBRL(a.multa)} + mora ${a.dias} dia(s) ${formatBRL(a.mora)}`;
+    const pago = Number(v || 0);
+    if (pago >= a.total - 0.005) return `Com ${enc}`;
+    const faltam = Math.min(a.total - pago, a.multa + a.mora);
+    return `Pago sem os encargos (${enc}); ${formatBRL(faltam)} em aberto`;
+  }
 
   function abrir() {
     // (re)inicializa os campos ao abrir
     setValor(recebidoValor ?? valorSugerido);
     setData(recebidoData ?? hoje());
     setForma(recebidoForma ?? "pix");
-    setObs(obsSugerida ?? "");
+    setObs(recebido ? (recebidoObs ?? "") : obsAuto(valorSugerido, hoje()));
+    setObsManual(false);
+    setDeixarAberto(true);
+    setQuitar(false);
     setOpen(true);
   }
 
@@ -78,6 +103,10 @@ export function ReceberPagamento(props: ReceberProps) {
         data,
         forma,
         obs,
+        {
+          encargosEmAberto: deixarAberto && encargosFalta > 0 ? encargosFalta : 0,
+          quitarPendencias: !recebido && pendente > 0 && quitar,
+        },
       );
       setOpen(false);
       router.refresh();
@@ -162,7 +191,10 @@ export function ReceberPagamento(props: ReceberProps) {
             type="number"
             step="0.01"
             value={valor}
-            onChange={(e) => setValor(e.target.value)}
+            onChange={(e) => {
+              setValor(e.target.value);
+              if (!recebido && !obsManual) setObs(obsAuto(e.target.value, data));
+            }}
           />
         </Field>
 
@@ -172,7 +204,15 @@ export function ReceberPagamento(props: ReceberProps) {
               id="rp-data"
               type="date"
               value={data}
-              onChange={(e) => setData(e.target.value)}
+              onChange={(e) => {
+                setData(e.target.value);
+                // ainda não recebido: acompanha o valor devido na nova data
+                if (!recebido && regra && e.target.value) {
+                  const v = String(calcularAtraso(dia, Number(valorEsperado), regra, e.target.value).total);
+                  setValor(v);
+                  if (!obsManual) setObs(obsAuto(v, e.target.value));
+                }
+              }}
             />
           </Field>
           <Field label="Forma de pagamento" htmlFor="rp-forma">
@@ -190,11 +230,45 @@ export function ReceberPagamento(props: ReceberProps) {
           </Field>
         </div>
 
+        {devido && devido.dias > 0 && (
+          <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Devido em {data.split("-").reverse().join("/")}:{" "}
+            <strong>{formatBRL(devido.total)}</strong> (aluguel + multa {formatBRL(devido.multa)} + mora{" "}
+            {devido.dias} dia(s) {formatBRL(devido.mora)})
+            {encargosFalta > 0 && (
+              <label className="mt-2 flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={deixarAberto}
+                  onChange={(e) => setDeixarAberto(e.target.checked)}
+                />
+                <span>
+                  Pagou {formatBRL(Number(valor || 0))}: deixar <strong>{formatBRL(encargosFalta)}</strong> de
+                  encargos em aberto para a próxima cobrança
+                </span>
+              </label>
+            )}
+          </div>
+        )}
+        {!recebido && pendente > 0 && (
+          <label className="mb-3 flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={quitar} onChange={(e) => setQuitar(e.target.checked)} />
+            <span>
+              Recebeu junto os <strong>{formatBRL(pendente)}</strong> de encargos em aberto de atrasos
+              anteriores (marca como pagos)
+            </span>
+          </label>
+        )}
+
         <Field label="Observação" htmlFor="rp-obs">
           <Input
             id="rp-obs"
             value={obs}
-            onChange={(e) => setObs(e.target.value)}
+            onChange={(e) => {
+              setObs(e.target.value);
+              setObsManual(true);
+            }}
             placeholder="Ex.: multa por atraso"
           />
         </Field>

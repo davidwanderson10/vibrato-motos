@@ -63,6 +63,7 @@ export default async function ConfiguracoesPage() {
               multaAtraso={locadora.multaAtraso.toString()}
               moraDiaria={locadora.moraDiaria.toString()}
               chavePix={locadora.chavePix}
+              pixCidade={locadora.pixCidade}
             />
           </div>
         )}
