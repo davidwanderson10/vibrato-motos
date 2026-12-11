@@ -11,6 +11,8 @@ import {
   SenhaForm,
 } from "./forms";
 import { ModelosContrato } from "./modelos-contrato";
+import { InterCard } from "./inter-card";
+import { interConfigurado, interFaltando, interAmbiente } from "@/lib/inter";
 import { MARCADORES } from "@/lib/contratos";
 
 export default async function ConfiguracoesPage() {
@@ -64,6 +66,13 @@ export default async function ConfiguracoesPage() {
               moraDiaria={locadora.moraDiaria.toString()}
               chavePix={locadora.chavePix}
               pixCidade={locadora.pixCidade}
+            />
+          </div>
+        )}
+        {!investidor && (
+          <div className="lg:col-span-2">
+            <InterCard
+              inicial={{ configurado: interConfigurado(), faltando: interFaltando(), ambiente: interAmbiente() }}
             />
           </div>
         )}

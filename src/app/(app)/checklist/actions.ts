@@ -160,3 +160,16 @@ export async function desmarcarPagamento(locacaoId: string, dia: string) {
   revalidatePath("/checklist");
   revalidatePath("/financas");
 }
+
+/** Confere no Inter as cobranças Pix abertas e dá baixa nas pagas. */
+export async function sincronizarPix(): Promise<number> {
+  const usuario = await requireStaff();
+  const { sincronizarCobrancas } = await import("@/lib/cobranca-pix");
+  const pagas = await sincronizarCobrancas(usuario.locadoraId);
+  if (pagas > 0) {
+    revalidatePath("/checklist");
+    revalidatePath("/financas");
+    revalidatePath("/dashboard");
+  }
+  return pagas;
+}

@@ -27,3 +27,8 @@ export function lerTokenPagamento(token: string): { locacaoId: string; dia: stri
   if (!/^\d{8}$/.test(d)) return null;
   return { locacaoId, dia: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` };
 }
+
+/** Parte secreta da URL do webhook do Inter (o aviso só é aceito nessa URL). */
+export function segredoWebhook(): string {
+  return assinar("webhook-inter");
+}

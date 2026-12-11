@@ -26,6 +26,8 @@ import { datasVencimento, chaveDia, type Frequencia } from "@/lib/pagamentos";
 import { ReceberPagamento } from "./receber-pagamento";
 import { Calendario } from "./calendario";
 import { DespesasView } from "./despesas-view";
+import { SincronizarPix } from "./sincronizar-pix";
+import { interConfigurado } from "@/lib/inter";
 import {
   dadosCobranca,
   cobrancaDe,
@@ -202,6 +204,7 @@ export default async function ChecklistPage({
 
     alugueisContent = (
       <>
+        {interConfigurado() && <SincronizarPix />}
         {atrasados.length > 0 && (
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50/60 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { addDays } from "date-fns";
 import QRCode from "qrcode";
 import { CheckCircle2, MessageCircle } from "lucide-react";
-import { prisma } from "@/lib/prisma";
 import { lerTokenPagamento } from "@/lib/link-pagamento";
-import { calcularAtraso, hojeLocal, telefoneWhatsApp, linkWhatsApp } from "@/lib/cobranca";
-import { pixCopiaECola } from "@/lib/pix";
+import { telefoneWhatsApp, linkWhatsApp } from "@/lib/cobranca";
+import { situacaoCobranca, obterPix } from "@/lib/cobranca-pix";
 import { presignedGetUrl } from "@/lib/storage";
 import { formatBRL } from "@/lib/utils";
 import { CopiarPix } from "./copiar";
+import { AguardarPagamento } from "./aguardar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -33,64 +32,13 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   const t = lerTokenPagamento(token);
   if (!t) notFound();
 
-  const loc = await prisma.locacao.findUnique({
-    where: { id: t.locacaoId },
-    include: {
-      cliente: { select: { nome: true } },
-      veiculo: { select: { placa: true } },
-      locadora: {
-        select: {
-          nome: true,
-          logoUrl: true,
-          whatsapp: true,
-          multaAtraso: true,
-          moraDiaria: true,
-          chavePix: true,
-          pixCidade: true,
-        },
-      },
-    },
-  });
-  if (!loc) notFound();
+  const s = await situacaoCobranca(t.locacaoId, t.dia);
+  if (!s) notFound();
+  const { loc, regra, hoje, valorAluguel, aluguelPago, pendente, atraso, total } = s;
   const L = loc.locadora;
-  const regra = { multa: Number(L.multaAtraso), moraDia: Number(L.moraDiaria) };
-  const hoje = hojeLocal();
-  const valorAluguel = Number(loc.valorAluguel);
 
-  // O aluguel deste link já foi recebido?
-  let aluguelPago = false;
-  if (t.dia) {
-    const [y, m, d] = t.dia.split("-").map(Number);
-    const inicio = new Date(y, m - 1, d);
-    aluguelPago =
-      (await prisma.transacao.count({
-        where: {
-          locacaoId: loc.id,
-          categoria: "aluguel",
-          status: "pago",
-          dataVencimento: { gte: inicio, lt: addDays(inicio, 1) },
-        },
-      })) > 0;
-  }
-  const pendencias = await prisma.transacao.findMany({
-    where: { locacaoId: loc.id, categoria: "multa_atraso", tipo: "entrada", status: "pendente" },
-    select: { valor: true },
-  });
-  const pendente = Math.round(pendencias.reduce((s, p) => s + Number(p.valor), 0) * 100) / 100;
-
-  const atraso = t.dia && !aluguelPago ? calcularAtraso(t.dia, valorAluguel, regra, hoje) : null;
-  const total = Math.round(((atraso?.total ?? 0) + pendente) * 100) / 100;
-
-  const codigo =
-    L.chavePix && total > 0
-      ? pixCopiaECola({
-          chave: L.chavePix,
-          nome: L.nome,
-          cidade: L.pixCidade,
-          valor: total,
-          txid: `${loc.veiculo.placa}${(t.dia ?? hoje).replace(/-/g, "")}`,
-        })
-      : null;
+  const pix = await obterPix(s, t.dia);
+  const codigo = pix?.codigo ?? null;
   const qr = codigo ? await QRCode.toString(codigo, { type: "svg", margin: 1, width: 240 }) : null;
   const logo = L.logoUrl ? await presignedGetUrl(L.logoUrl).catch(() => null) : null;
   const telLocadora = telefoneWhatsApp(L.whatsapp);
@@ -158,7 +106,11 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
                 <CopiarPix codigo={codigo} />
                 <p className="mt-2 text-center text-xs text-muted">
                   Abra o app do seu banco, escolha <b>Pix copia e cola</b> e cole o código. O valor já vem preenchido.
+                  {pix?.origem === "inter" && <> Código válido até 23h59 de hoje.</>}
                 </p>
+                {pix?.origem === "inter" && pix.cobrancaId && (
+                  <AguardarPagamento token={token} cobrancaId={pix.cobrancaId} />
+                )}
               </div>
             ) : (
               <p className="mt-4 text-sm text-muted">Fale com a locadora para receber os dados do Pix.</p>
@@ -167,7 +119,7 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
         )}
       </div>
 
-      {telLocadora && total > 0 && (
+      {telLocadora && total > 0 && pix?.origem !== "inter" && (
         <a
           href={linkWhatsApp(
             telLocadora,
