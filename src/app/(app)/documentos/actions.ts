@@ -25,6 +25,7 @@ export async function uploadDocumentos(
   const veiculoId = String(formData.get("veiculoId") ?? "") || null;
   const locacaoId = String(formData.get("locacaoId") ?? "") || null;
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
+  const compartilhado = formData.get("compartilhado") === "on";
   const arquivos = formData.getAll("arquivos").filter((a): a is File => a instanceof File && a.size > 0);
 
   if (arquivos.length === 0) return { error: "Selecione ao menos um arquivo" };
@@ -55,7 +56,7 @@ export async function uploadDocumentos(
     const buffer = Buffer.from(await arquivo.arrayBuffer());
     await uploadObject(chave, buffer, arquivo.type || undefined);
     await prisma.documento.create({
-      data: { locadoraId: loc, veiculoId, locacaoId, descricao, nome: arquivo.name, chave },
+      data: { locadoraId: loc, veiculoId, locacaoId, descricao, nome: arquivo.name, chave, compartilhado },
     });
   }
 
@@ -94,4 +95,14 @@ export async function getDocumentoUrl(
   } catch {
     return { error: "Não foi possível abrir o documento." };
   }
+}
+
+/** Mostra/esconde um documento no portal do locatário. */
+export async function compartilharDocumento(id: string, compartilhado: boolean) {
+  const usuario = await requireStaff();
+  await prisma.documento.updateMany({
+    where: { id, locadoraId: usuario.locadoraId },
+    data: { compartilhado },
+  });
+  revalidatePath("/documentos");
 }

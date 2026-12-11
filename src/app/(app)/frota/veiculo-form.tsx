@@ -28,7 +28,12 @@ export interface VeiculoDTO {
   vendedor: string | null;
   propria: boolean;
   proprietario: string | null;
+  licenciamento: string | null; // aaaa-mm
+  crlvNome: string | null;
 }
+
+const arquivoCls =
+  "block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-sm";
 
 function VeiculoForm({
   veiculo,
@@ -146,6 +151,35 @@ function VeiculoForm({
             type="date"
             defaultValue={v?.dataAquisicao ?? ""}
           />
+        </Field>
+      </div>
+
+      <div className="mb-3 rounded-xl border border-border bg-background p-3">
+        <p className="mb-2 text-sm font-semibold">Documento e foto (aparecem no portal do locatário)</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Licenciamento pago até (mês)" htmlFor="licenciamento">
+            <Input
+              id="licenciamento"
+              name="licenciamento"
+              type="month"
+              placeholder="mm/aaaa"
+              defaultValue={v?.licenciamento ?? ""}
+            />
+          </Field>
+          <Field label="Documento da moto — CRLV (imagem ou PDF)" htmlFor="crlv">
+            <input id="crlv" name="crlv" type="file" accept="image/*,application/pdf" className={arquivoCls} />
+            {v?.crlvNome && (
+              <span className="mt-1 flex items-center gap-2 text-xs text-muted">
+                Atual: {v.crlvNome}
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" name="removerCrlv" /> remover
+                </label>
+              </span>
+            )}
+          </Field>
+        </div>
+        <Field label="Foto do modelo (vale para todas as motos deste modelo)" htmlFor="fotoModelo">
+          <input id="fotoModelo" name="fotoModelo" type="file" accept="image/*" className={arquivoCls} />
         </Field>
       </div>
 

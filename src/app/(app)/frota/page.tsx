@@ -99,6 +99,11 @@ export default async function FrotaPage({
     { label: "Renavam", value: v.renavam },
     { label: "Chassi", value: v.chassi },
     { label: "Nº do motor", value: v.motor },
+    {
+      label: "Licenciamento",
+      value: v.licenciamento ? `Pago até ${v.licenciamento.slice(5)}/${v.licenciamento.slice(0, 4)}` : "—",
+    },
+    { label: "Documento (CRLV)", value: v.crlvNome ?? "—" },
   ];
 
   // Indicadores (sobre a frota inteira, sem filtro).
@@ -153,6 +158,8 @@ export default async function FrotaPage({
     vendedor: v.vendedor,
     propria: v.propria,
     proprietario: v.proprietario,
+    licenciamento: v.licenciamento,
+    crlvNome: v.crlvNome,
   }));
 
   return (

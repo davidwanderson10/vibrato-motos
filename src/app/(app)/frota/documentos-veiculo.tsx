@@ -3,13 +3,15 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Trash2, Upload } from "lucide-react";
-import { uploadDocumentoVeiculo, deleteDocumentoVeiculo } from "./actions";
+import { uploadDocumentoVeiculo, deleteDocumentoVeiculo, compartilharDocumentoVeiculo } from "./actions";
+import { CompartilharToggle } from "@/components/compartilhar-toggle";
 import { Button } from "@/components/ui/button";
 
 export interface DocItem {
   id: string;
   nome: string;
   url: string;
+  compartilhado: boolean;
 }
 
 export function DocumentosVeiculo({
@@ -79,8 +81,8 @@ export function DocumentosVeiculo({
 
       {docs.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-surface px-4 py-6 text-center text-sm text-muted">
-          Nenhum documento. Envie nota fiscal, seguro, CRLV, etc. (imagem ou PDF,
-          até 10 MB).
+          Nenhum documento. Envie nota fiscal, seguro, etc. (imagem ou PDF, até
+          10 MB). O CRLV vai no campo próprio, em Editar moto.
         </div>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
@@ -95,6 +97,10 @@ export function DocumentosVeiculo({
               >
                 {d.nome}
               </a>
+              <CompartilharToggle
+                compartilhado={d.compartilhado}
+                onChange={(v) => compartilharDocumentoVeiculo(d.id, v)}
+              />
               <button
                 onClick={() => remover(d.id)}
                 disabled={pending}

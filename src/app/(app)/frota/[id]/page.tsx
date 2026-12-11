@@ -19,6 +19,7 @@ import {
 import { formatBRL, formatDate } from "@/lib/utils";
 import { EditarLimitado } from "../editar-limitado";
 import { DocumentosVeiculo } from "../documentos-veiculo";
+import { chaveModelo } from "@/lib/portal-dados";
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -55,8 +56,20 @@ export default async function VeiculoDetalhePage({
       id: d.id,
       nome: d.nome,
       url: await presignedGetUrl(d.chave),
+      compartilhado: d.compartilhado,
     })),
   );
+  const ck = chaveModelo(veiculo.marca, veiculo.modelo);
+  const fotoModelo = ck
+    ? await prisma.fotoModelo.findUnique({
+        where: { locadoraId_chaveModelo: { locadoraId: usuario.locadoraId, chaveModelo: ck } },
+        select: { chave: true },
+      })
+    : null;
+  const [fotoUrl, crlvUrl] = await Promise.all([
+    fotoModelo ? presignedGetUrl(fotoModelo.chave).catch(() => null) : null,
+    veiculo.crlvChave ? presignedGetUrl(veiculo.crlvChave).catch(() => null) : null,
+  ]);
 
   return (
     <>
@@ -86,6 +99,10 @@ export default async function VeiculoDetalhePage({
             <CardTitle>Dados da moto</CardTitle>
           </CardHeader>
           <CardContent>
+            {fotoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- URL assinada do bucket
+              <img src={fotoUrl} alt="Foto do modelo" className="mb-2 max-h-48 w-full rounded-lg bg-white object-contain" />
+            )}
             <InfoRow label="Tipo" value={tipoVeiculoLabel[veiculo.tipo]} />
             <InfoRow label="Ano" value={veiculo.ano} />
             <InfoRow label="Cor" value={veiculo.cor} />
@@ -98,6 +115,24 @@ export default async function VeiculoDetalhePage({
             <InfoRow label="Renavam" value={veiculo.renavam} />
             <InfoRow label="Chassi" value={veiculo.chassi} />
             <InfoRow label="Nº do motor" value={veiculo.motor} />
+            <InfoRow
+              label="Licenciamento"
+              value={
+                veiculo.licenciamento
+                  ? `Pago até ${veiculo.licenciamento.slice(5)}/${veiculo.licenciamento.slice(0, 4)}`
+                  : null
+              }
+            />
+            <InfoRow
+              label="Documento (CRLV)"
+              value={
+                crlvUrl ? (
+                  <a href={crlvUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+                    Abrir
+                  </a>
+                ) : null
+              }
+            />
             <InfoRow label="Vendedor" value={veiculo.vendedor} />
             <InfoRow
               label="Propriedade"

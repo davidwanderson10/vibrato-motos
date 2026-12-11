@@ -17,6 +17,7 @@ import { chaveDia } from "@/lib/pagamentos";
 import { presignedGetUrl } from "@/lib/storage";
 import { EditarClienteButton, type ClienteDTO } from "../cliente-form";
 import { DocumentosCliente } from "../documentos-cliente";
+import { PortalCliente } from "../portal-cliente";
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -93,8 +94,11 @@ export default async function ClienteDetalhePage({
       id: d.id,
       nome: d.nome,
       url: await presignedGetUrl(d.chave),
+      compartilhado: d.compartilhado,
     })),
   );
+  const locAtiva = cliente.locacoes.find((l) => l.status === "ativa");
+  const cpfOk = (cliente.cpf ?? "").replace(/\D/g, "").length === 11;
 
   return (
     <>
@@ -162,6 +166,24 @@ export default async function ClienteDetalhePage({
         </Card>
 
         <div className="lg:col-span-2">
+          <div className="mb-6">
+            <PortalCliente
+              clienteId={cliente.id}
+              nome={cliente.nome}
+              telefone={cliente.telefone}
+              situacao={
+                !cpfOk
+                  ? "sem_cpf"
+                  : !locAtiva
+                    ? "sem_locacao"
+                    : !cliente.portalSenhaHash
+                      ? "primeiro_acesso"
+                      : "ativo"
+              }
+              ultimoAcesso={cliente.portalUltimoAcesso?.toISOString() ?? null}
+              bloqueado={!!cliente.portalBloqueadoAte && cliente.portalBloqueadoAte > new Date()}
+            />
+          </div>
           <div className="mb-6">
             <DocumentosCliente clienteId={cliente.id} docs={docs} />
           </div>

@@ -3,13 +3,15 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Trash2, Upload } from "lucide-react";
-import { uploadDocumento, deleteDocumento } from "./actions";
+import { uploadDocumento, deleteDocumento, compartilharDocumentoCliente } from "./actions";
+import { CompartilharToggle } from "@/components/compartilhar-toggle";
 import { Button } from "@/components/ui/button";
 
 export interface DocItem {
   id: string;
   nome: string;
   url: string;
+  compartilhado: boolean;
 }
 
 export function DocumentosCliente({
@@ -95,6 +97,10 @@ export function DocumentosCliente({
               >
                 {d.nome}
               </a>
+              <CompartilharToggle
+                compartilhado={d.compartilhado}
+                onChange={(v) => compartilharDocumentoCliente(d.id, v)}
+              />
               <button
                 onClick={() => remover(d.id)}
                 disabled={pending}

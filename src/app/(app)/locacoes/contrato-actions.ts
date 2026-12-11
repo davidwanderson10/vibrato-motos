@@ -373,6 +373,7 @@ export async function gerarContrato(
         nome: nomeFoto,
         chave: chaveFoto,
         descricao: "Foto da vistoria de entrega",
+        compartilhado: true, // o locatário vê no portal
       },
     });
     idsFotos.push(doc.id);
@@ -391,6 +392,7 @@ export async function gerarContrato(
       nome,
       chave,
       descricao: `Contrato gerado do modelo "${modelo.nome}"`,
+      compartilhado: true, // o locatário vê no portal
     },
   });
   await prisma.contratoGerado.create({

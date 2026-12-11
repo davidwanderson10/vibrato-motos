@@ -7,6 +7,7 @@ import { requireStaff, requireUser } from "@/lib/auth";
 import { veiculoStatusValues } from "@/lib/enums";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject, deleteObject } from "@/lib/storage";
+import { chaveModelo } from "@/lib/portal-dados";
 
 export type VeiculoFormState = { ok?: boolean; error?: string } | undefined;
 
@@ -41,7 +42,30 @@ const veiculoSchema = z.object({
   vendedor: z.preprocess(emptyToNull, z.string().nullable()),
   propria: z.preprocess((v) => v !== "nao", z.boolean()),
   proprietario: z.preprocess(emptyToNull, z.string().nullable()),
+  licenciamento: z.preprocess(
+    // Aceita "2027-09" (campo de mês) ou "09/2027" digitado.
+    (v) => {
+      const s = typeof v === "string" ? v.trim() : v;
+      const m = typeof s === "string" ? s.match(/^(\d{1,2})\/(\d{4})$/) : null;
+      return m ? `${m[2]}-${m[1].padStart(2, "0")}` : emptyToNull(s);
+    },
+    z.string().regex(/^\d{4}-\d{2}$/, "Licenciamento inválido").nullable(),
+  ),
+  removerCrlv: z.preprocess((v) => v === "on", z.boolean()),
 });
+
+/** Arquivo opcional de um campo do formulário (validado), ou null se vazio. */
+function arquivoDe(formData: FormData, campo: string, soImagem = false): File | null | string {
+  const f = formData.get(campo);
+  if (!(f instanceof File) || f.size === 0) return null;
+  if (f.size > MAX_BYTES) return `"${f.name}" acima de 10 MB`;
+  const tipos = soImagem ? TIPOS_OK.filter((t) => t.startsWith("image/")) : TIPOS_OK;
+  if (f.type && !tipos.includes(f.type))
+    return soImagem ? "A foto deve ser uma imagem" : "Documento deve ser imagem ou PDF";
+  return f;
+}
+
+const nomeSeguro = (n: string) => n.replace(/[^\w.\-]+/g, "_").slice(-80);
 
 export async function saveVeiculo(
   _prev: VeiculoFormState,
@@ -56,6 +80,13 @@ export async function saveVeiculo(
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   const d = parsed.data;
+
+  const crlv = arquivoDe(formData, "crlv");
+  const foto = arquivoDe(formData, "fotoModelo", true);
+  if (typeof crlv === "string") return { error: crlv };
+  if (typeof foto === "string") return { error: foto };
+  const ckModelo = chaveModelo(d.marca, d.modelo);
+  if (foto && !ckModelo) return { error: "Informe o modelo para enviar a foto do modelo." };
 
   const data = {
     tipo: d.tipo,
@@ -75,19 +106,27 @@ export async function saveVeiculo(
     vendedor: d.vendedor,
     propria: d.propria,
     proprietario: d.propria ? null : d.proprietario,
+    licenciamento: d.licenciamento,
   };
 
+  let veiculoId: string;
+  let crlvAntigo: string | null = null;
   try {
     if (d.id) {
       // Garante que o veículo pertence à locadora do usuário.
-      await prisma.veiculo.update({
+      const atual = await prisma.veiculo.update({
         where: { id: d.id, locadoraId: usuario.locadoraId },
         data,
+        select: { id: true, crlvChave: true },
       });
+      veiculoId = atual.id;
+      crlvAntigo = atual.crlvChave;
     } else {
-      await prisma.veiculo.create({
+      const novo = await prisma.veiculo.create({
         data: { ...data, locadoraId: usuario.locadoraId },
+        select: { id: true },
       });
+      veiculoId = novo.id;
     }
   } catch (e: unknown) {
     if (
@@ -101,7 +140,38 @@ export async function saveVeiculo(
     throw e;
   }
 
+  // Documento da moto (CRLV): substitui o anterior, ou remove.
+  if (crlv || (d.removerCrlv && crlvAntigo)) {
+    let chave: string | null = null;
+    if (crlv) {
+      chave = `veiculos/${veiculoId}/crlv-${crypto.randomUUID()}-${nomeSeguro(crlv.name)}`;
+      await uploadObject(chave, Buffer.from(await crlv.arrayBuffer()), crlv.type || undefined);
+    }
+    await prisma.veiculo.update({
+      where: { id: veiculoId },
+      data: { crlvChave: chave, crlvNome: crlv ? crlv.name : null },
+    });
+    if (crlvAntigo) await deleteObject(crlvAntigo).catch(() => {});
+  }
+
+  // Foto do modelo: vale para todas as motos com a mesma marca/modelo.
+  if (foto && ckModelo) {
+    const chave = `modelos/${usuario.locadoraId}/${crypto.randomUUID()}-${nomeSeguro(foto.name)}`;
+    await uploadObject(chave, Buffer.from(await foto.arrayBuffer()), foto.type || undefined);
+    const antiga = await prisma.fotoModelo.findUnique({
+      where: { locadoraId_chaveModelo: { locadoraId: usuario.locadoraId, chaveModelo: ckModelo } },
+      select: { chave: true },
+    });
+    await prisma.fotoModelo.upsert({
+      where: { locadoraId_chaveModelo: { locadoraId: usuario.locadoraId, chaveModelo: ckModelo } },
+      create: { locadoraId: usuario.locadoraId, chaveModelo: ckModelo, marca: d.marca, modelo: d.modelo!, chave },
+      update: { chave, marca: d.marca, modelo: d.modelo! },
+    });
+    if (antiga) await deleteObject(antiga.chave).catch(() => {});
+  }
+
   revalidatePath("/frota");
+  revalidatePath(`/frota/${veiculoId}`);
   return { ok: true };
 }
 
@@ -224,5 +294,17 @@ export async function deleteDocumentoVeiculo(id: string) {
     // ignora falha no storage
   }
   await prisma.documentoVeiculo.delete({ where: { id: doc.id } });
+  revalidatePath(`/frota/${doc.veiculoId}`);
+}
+
+/** Mostra/esconde um documento da moto no portal do locatário. */
+export async function compartilharDocumentoVeiculo(id: string, compartilhado: boolean) {
+  const usuario = await requireStaff();
+  const doc = await prisma.documentoVeiculo.findFirst({
+    where: { id, veiculo: { locadoraId: usuario.locadoraId } },
+    select: { id: true, veiculoId: true },
+  });
+  if (!doc) return;
+  await prisma.documentoVeiculo.update({ where: { id: doc.id }, data: { compartilhado } });
   revalidatePath(`/frota/${doc.veiculoId}`);
 }

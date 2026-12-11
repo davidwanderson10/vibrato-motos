@@ -3,7 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, FileText, Trash2, Plus } from "lucide-react";
-import { uploadDocumentos, deleteDocumento, getDocumentoUrl } from "./actions";
+import { uploadDocumentos, deleteDocumento, getDocumentoUrl, compartilharDocumento } from "./actions";
+import { CompartilharToggle } from "@/components/compartilhar-toggle";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Field } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -102,6 +103,14 @@ export function UploadDocumentoButton({
             <Input id="descricao" name="descricao" placeholder="Ex.: contrato assinado, laudo..." />
           </Field>
 
+          <label className="mb-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" name="compartilhado" />
+            Compartilhar com o locatário (aparece no portal dele)
+          </label>
+          <p className="-mt-2 mb-3 text-xs text-muted">
+            Vale para documentos vinculados à locação ou à moto atual do locatário.
+          </p>
+
           {erro && (
             <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{erro}</p>
           )}
@@ -178,4 +187,8 @@ export function DocumentoRowActions({ id, podeExcluir }: { id: string; podeExclu
       )}
     </div>
   );
+}
+
+export function CompartilharDocumento({ id, compartilhado }: { id: string; compartilhado: boolean }) {
+  return <CompartilharToggle compartilhado={compartilhado} onChange={(v) => compartilharDocumento(id, v)} />;
 }

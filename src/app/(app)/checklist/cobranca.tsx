@@ -126,6 +126,7 @@ export async function buscarAtrasados(
   c: DadosCobranca,
   pendencias: Map<string, Pendencia[]>,
   janela = 45,
+  soLocacao?: string, // portal do locatário: só esta locação
 ): Promise<Atrasado[]> {
   const [y, m, d] = hojeLocal().split("-").map(Number);
   const hoje = new Date(y, m - 1, d);
@@ -135,6 +136,7 @@ export async function buscarAtrasados(
   const locacoes = await prisma.locacao.findMany({
     where: {
       locadoraId,
+      ...(soLocacao ? { id: soLocacao } : {}),
       dataInicio: { lte: ontem },
       OR: [{ status: "ativa" }, { status: "encerrada", dataEncerramento: { gte: inicio } }],
     },
@@ -187,7 +189,9 @@ export async function buscarAtrasados(
   }
 
   // Locações sem aluguel atrasado, mas com encargos em aberto.
-  const semAtraso = [...pendencias.keys()].filter((id) => !comAtraso.has(id));
+  const semAtraso = [...pendencias.keys()].filter(
+    (id) => !comAtraso.has(id) && (!soLocacao || id === soLocacao),
+  );
   if (semAtraso.length) {
     const ls = await prisma.locacao.findMany({
       where: { id: { in: semAtraso }, locadoraId },

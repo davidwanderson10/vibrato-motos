@@ -165,6 +165,7 @@ model Locadora {
   contasBancarias ContaBancaria[]
   manutencoes    Manutencao[]
   documentos     Documento[]
+  fotosModelo    FotoModelo[]
   despesasRecorrentes DespesaRecorrente[]
   modelosContrato ModeloContrato[]
   contratosGerados ContratoGerado[]
@@ -231,6 +232,9 @@ model Veiculo {
   proprietario  String? // dono, quando não é própria (investidor) — texto livre
   investidorId  String?       @map("investidor_id") // usuário investidor dono da moto
   observacoes   String? // anotações/ocorrências
+  licenciamento String? // mês até quando o licenciamento está pago (aaaa-mm)
+  crlvChave     String?       @map("crlv_chave") // documento da moto (CRLV), sempre visível ao locatário
+  crlvNome      String?       @map("crlv_nome")
   criadoEm      DateTime      @default(now()) @map("criado_em")
 
   locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
@@ -254,6 +258,7 @@ model DocumentoVeiculo {
   veiculoId String   @map("veiculo_id")
   nome      String
   chave     String
+  compartilhado Boolean @default(false) // visível no portal do locatário
   criadoEm  DateTime @default(now()) @map("criado_em")
 
   veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
@@ -310,6 +315,7 @@ model Documento {
   nome       String
   chave      String // chave (key) do objeto no bucket S3
   descricao  String?
+  compartilhado Boolean @default(false) // visível no portal do locatário
   criadoEm   DateTime @default(now()) @map("criado_em")
 
   locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
@@ -350,6 +356,13 @@ model Cliente {
   ref2Nome       String?       @map("ref2_nome")
   ref2Telefone   String?       @map("ref2_telefone")
   status         ClienteStatus @default(ativo)
+  // Portal do locatário (login = CPF; senha inicial = CPF, troca obrigatória)
+  portalSenhaHash     String?   @map("portal_senha_hash")
+  portalTrocarSenha   Boolean   @default(true) @map("portal_trocar_senha")
+  portalAceiteEm      DateTime? @map("portal_aceite_em")
+  portalUltimoAcesso  DateTime? @map("portal_ultimo_acesso")
+  portalFalhas        Int       @default(0) @map("portal_falhas")
+  portalBloqueadoAte  DateTime? @map("portal_bloqueado_ate")
   criadoEm       DateTime      @default(now()) @map("criado_em")
 
   locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
@@ -366,6 +379,7 @@ model DocumentoCliente {
   clienteId String   @map("cliente_id")
   nome      String
   chave     String // chave (key) do objeto no bucket S3
+  compartilhado Boolean @default(false) // visível no portal do locatário
   criadoEm  DateTime @default(now()) @map("criado_em")
 
   cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
@@ -543,4 +557,20 @@ model CobrancaPix {
   @@index([locadoraId, status])
   @@index([locacaoId, dia])
   @@map("cobranca_pix")
+}
+
+// Foto de um modelo de moto (ex.: "Honda CG 160"), usada por todas as motos do modelo.
+model FotoModelo {
+  id         String   @id @default(cuid())
+  locadoraId String   @map("locadora_id")
+  chaveModelo String  @map("chave_modelo") // marca + modelo normalizados
+  marca      String?
+  modelo     String
+  chave      String // objeto no bucket S3
+  criadoEm   DateTime @default(now()) @map("criado_em")
+
+  locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+
+  @@unique([locadoraId, chaveModelo])
+  @@map("foto_modelo")
 }

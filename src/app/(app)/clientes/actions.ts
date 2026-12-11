@@ -181,3 +181,25 @@ export async function toggleClienteStatus(id: string, novo: "ativo" | "ex_client
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${id}`);
 }
+
+/** Mostra/esconde um documento do cliente no portal do locatário. */
+export async function compartilharDocumentoCliente(id: string, compartilhado: boolean) {
+  const usuario = await requireStaff();
+  const doc = await prisma.documentoCliente.findFirst({
+    where: { id, cliente: { locadoraId: usuario.locadoraId } },
+    select: { id: true, clienteId: true },
+  });
+  if (!doc) return;
+  await prisma.documentoCliente.update({ where: { id: doc.id }, data: { compartilhado } });
+  revalidatePath(`/clientes/${doc.clienteId}`);
+}
+
+/** Volta a senha do portal para o CPF (troca obrigatória no próximo acesso). */
+export async function resetarSenhaPortal(clienteId: string) {
+  const usuario = await requireStaff();
+  await prisma.cliente.updateMany({
+    where: { id: clienteId, locadoraId: usuario.locadoraId },
+    data: { portalSenhaHash: null, portalTrocarSenha: true, portalFalhas: 0, portalBloqueadoAte: null },
+  });
+  revalidatePath(`/clientes/${clienteId}`);
+}

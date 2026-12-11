@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
-import { UploadDocumentoButton, DocumentoRowActions } from "./documento-manager";
+import { UploadDocumentoButton, DocumentoRowActions, CompartilharDocumento } from "./documento-manager";
 
 type SP = { moto?: string; locacao?: string };
 
@@ -120,6 +120,7 @@ export default async function DocumentosPage({
               <Th>Moto</Th>
               <Th>Locação</Th>
               <Th>Enviado em</Th>
+              <Th>Portal</Th>
               <Th className="text-right">Ações</Th>
             </tr>
           </Thead>
@@ -146,6 +147,13 @@ export default async function DocumentosPage({
                 </Td>
                 <Td className="whitespace-nowrap text-sm text-muted">
                   {formatDate(d.criadoEm)}
+                </Td>
+                <Td>
+                  {investidor ? (
+                    <span className="text-xs text-muted">{d.compartilhado ? "Locatário vê" : "Privado"}</span>
+                  ) : (
+                    <CompartilharDocumento id={d.id} compartilhado={d.compartilhado} />
+                  )}
                 </Td>
                 <Td>
                   <DocumentoRowActions id={d.id} podeExcluir={!investidor} />
