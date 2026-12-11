@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { MotoFilter, DonoTag } from "@/components/moto-filter";
 import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
 import { ExcelButton } from "@/components/ui/excel-button";
+import { RetroativoButton } from "./retroativo";
 import { ViewButton } from "@/components/ui/view-button";
 import { StatCard } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -235,6 +236,7 @@ export default async function FinancasPage({
                     tipo: c.tipo,
                   }))}
                 />
+                <RetroativoButton />
                 <NovaTransacaoButton
                   contas={contasOpt}
                   locacoes={locacoesOpt}
