@@ -235,6 +235,9 @@ model Veiculo {
   licenciamento String? // mês até quando o licenciamento está pago (aaaa-mm)
   crlvChave     String?       @map("crlv_chave") // documento da moto (CRLV), sempre visível ao locatário
   crlvNome      String?       @map("crlv_nome")
+  // Conta de destino do aluguel quando não é a da locadora (ex.: moto de investidor).
+  pixChave      String?       @map("pix_chave")
+  pixTitular    String?       @map("pix_titular")
   criadoEm      DateTime      @default(now()) @map("criado_em")
 
   locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)

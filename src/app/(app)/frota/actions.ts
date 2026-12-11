@@ -8,6 +8,7 @@ import { veiculoStatusValues } from "@/lib/enums";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject, deleteObject } from "@/lib/storage";
 import { chaveModelo } from "@/lib/portal-dados";
+import { normalizarChave } from "@/lib/pix";
 
 export type VeiculoFormState = { ok?: boolean; error?: string } | undefined;
 
@@ -52,6 +53,8 @@ const veiculoSchema = z.object({
     z.string().regex(/^\d{4}-\d{2}$/, "Licenciamento inválido").nullable(),
   ),
   removerCrlv: z.preprocess((v) => v === "on", z.boolean()),
+  pixChave: z.preprocess(emptyToNull, z.string().trim().max(77).nullable()),
+  pixTitular: z.preprocess(emptyToNull, z.string().trim().max(60).nullable()),
 });
 
 /** Arquivo opcional de um campo do formulário (validado), ou null se vazio. */
@@ -107,6 +110,9 @@ export async function saveVeiculo(
     propria: d.propria,
     proprietario: d.propria ? null : d.proprietario,
     licenciamento: d.licenciamento,
+    // Conta própria só faz sentido para moto que não é da locadora.
+    pixChave: d.propria || !d.pixChave ? null : normalizarChave(d.pixChave),
+    pixTitular: d.propria ? null : d.pixTitular,
   };
 
   let veiculoId: string;

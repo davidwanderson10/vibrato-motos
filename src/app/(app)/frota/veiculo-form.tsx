@@ -30,6 +30,8 @@ export interface VeiculoDTO {
   proprietario: string | null;
   licenciamento: string | null; // aaaa-mm
   crlvNome: string | null;
+  pixChave: string | null;
+  pixTitular: string | null;
 }
 
 const arquivoCls =
@@ -215,6 +217,24 @@ function VeiculoForm({
           </Field>
         )}
       </div>
+
+      {!propria && (
+        <div className="mb-3 rounded-xl border border-border bg-background p-3">
+          <p className="mb-1 text-sm font-semibold">Conta de destino do aluguel (Pix do dono)</p>
+          <p className="mb-2 text-xs text-muted">
+            Com a chave preenchida, o link de pagamento desta moto gera o Pix com o valor total direto para a conta do
+            dono. A baixa é manual (o locatário envia o comprovante). Em branco, vai para a conta da locadora.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Chave Pix" htmlFor="pixChave">
+              <Input id="pixChave" name="pixChave" defaultValue={v?.pixChave ?? ""} placeholder="CPF, e-mail, telefone ou aleatória" />
+            </Field>
+            <Field label="Nome do titular da conta" htmlFor="pixTitular">
+              <Input id="pixTitular" name="pixTitular" defaultValue={v?.pixTitular ?? ""} placeholder="Como aparece no banco" />
+            </Field>
+          </div>
+        </div>
+      )}
 
       <Field label="Status" htmlFor="status">
         <Select

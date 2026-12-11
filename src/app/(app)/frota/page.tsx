@@ -104,6 +104,10 @@ export default async function FrotaPage({
       value: v.licenciamento ? `Pago até ${v.licenciamento.slice(5)}/${v.licenciamento.slice(0, 4)}` : "—",
     },
     { label: "Documento (CRLV)", value: v.crlvNome ?? "—" },
+    {
+      label: "Pix do aluguel",
+      value: v.pixChave ? `${v.pixTitular ?? "Dono"} · ${v.pixChave}` : "Conta da locadora",
+    },
   ];
 
   // Indicadores (sobre a frota inteira, sem filtro).
@@ -160,6 +164,8 @@ export default async function FrotaPage({
     proprietario: v.proprietario,
     licenciamento: v.licenciamento,
     crlvNome: v.crlvNome,
+    pixChave: v.pixChave,
+    pixTitular: v.pixTitular,
   }));
 
   return (

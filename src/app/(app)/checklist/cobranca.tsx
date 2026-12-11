@@ -88,7 +88,8 @@ export function cobrancaDe(
     ? calcularAtraso(p.dia, p.valor, c.regra, hoje)
     : { dias: 0, multa: 0, mora: 0, total: 0 };
   const total = Math.round((atraso.total + (p.pendente ?? 0)) * 100) / 100;
-  const link = c.chavePix && total > 0 ? `${c.origem}/pagar/${tokenPagamento(p.locacaoId, p.dia)}` : null;
+  // A página decide o destino do Pix (locadora/Inter ou conta do dono da moto).
+  const link = total > 0 ? `${c.origem}/pagar/${tokenPagamento(p.locacaoId, p.dia)}` : null;
   const tel = telefoneWhatsApp(p.telefone);
   const texto = mensagemCobranca({
     cliente: p.cliente,

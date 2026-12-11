@@ -23,7 +23,7 @@ export async function situacaoCobranca(locacaoId: string, dia: string | null) {
     where: { id: locacaoId },
     include: {
       cliente: { select: { nome: true } },
-      veiculo: { select: { placa: true } },
+      veiculo: { select: { placa: true, pixChave: true, pixTitular: true, proprietario: true } },
       locadora: {
         select: {
           id: true,
@@ -93,6 +93,7 @@ function segundosAteFimDoDia(hoje: string): number {
 export interface PixGerado {
   codigo: string;
   origem: "inter" | "estatico";
+  recebedor?: string; // quando o Pix vai para a conta do dono da moto
   cobrancaId?: string;
   expiraEm?: Date;
 }
@@ -100,7 +101,21 @@ export interface PixGerado {
 /** Pix do valor de hoje: cobrança do Inter (reaproveitada se já existir) ou estático. */
 export async function obterPix(s: Situacao, dia: string | null): Promise<PixGerado | null> {
   const L = s.loc.locadora;
-  if (!L.chavePix || s.total <= 0) return null;
+  const V = s.loc.veiculo;
+  if (s.total <= 0) return null;
+  const txidEstatico = `${V.placa}${(dia ?? s.hoje).replace(/-/g, "")}`;
+
+  // Moto com conta própria (investidor): Pix estático direto para o dono, baixa manual.
+  if (V.pixChave) {
+    const recebedor = V.pixTitular || V.proprietario || L.nome;
+    return {
+      origem: "estatico",
+      recebedor,
+      codigo: pixCopiaECola({ chave: V.pixChave, nome: recebedor, cidade: L.pixCidade, valor: s.total, txid: txidEstatico }),
+    };
+  }
+
+  if (!L.chavePix) return null;
   const estatico = (): PixGerado => ({
     origem: "estatico",
     codigo: pixCopiaECola({
@@ -108,7 +123,7 @@ export async function obterPix(s: Situacao, dia: string | null): Promise<PixGera
       nome: L.nome,
       cidade: L.pixCidade,
       valor: s.total,
-      txid: `${s.loc.veiculo.placa}${(dia ?? s.hoje).replace(/-/g, "")}`,
+      txid: txidEstatico,
     }),
   });
   if (!interConfigurado()) return estatico();

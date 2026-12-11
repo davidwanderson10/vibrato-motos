@@ -103,6 +103,11 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
                   // SVG gerado localmente pela biblioteca qrcode a partir do código Pix
                   dangerouslySetInnerHTML={{ __html: qr }}
                 />
+                {pix?.recebedor && (
+                  <p className="mb-2 text-center text-sm">
+                    O Pix vai para: <strong>{pix.recebedor}</strong>
+                  </p>
+                )}
                 <CopiarPix codigo={codigo} />
                 <p className="mt-2 text-center text-xs text-muted">
                   Abra o app do seu banco, escolha <b>Pix copia e cola</b> e cole o código. O valor já vem preenchido.
