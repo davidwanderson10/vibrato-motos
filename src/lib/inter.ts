@@ -19,10 +19,11 @@ const ESCOPOS = "cob.write cob.read pix.read webhook.read webhook.write";
 function pem(valor: string | undefined): string | undefined {
   if (!valor) return undefined;
   const v = valor.trim();
-  if (v.includes("-----BEGIN")) return v.replace(/\\n/g, "\n");
+  // Arquivos do Windows vêm com \r\n; "\n" literal quando colado numa linha só.
+  if (v.includes("-----BEGIN")) return v.replace(/\\n/g, "\n").replace(/\r/g, "");
   try {
     const dec = Buffer.from(v, "base64").toString("utf8");
-    return dec.includes("-----BEGIN") ? dec : undefined;
+    return dec.includes("-----BEGIN") ? dec.replace(/\r/g, "") : undefined;
   } catch {
     return undefined;
   }
