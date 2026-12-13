@@ -194,12 +194,21 @@ export async function compartilharDocumentoCliente(id: string, compartilhado: bo
   revalidatePath(`/clientes/${doc.clienteId}`);
 }
 
-/** Volta a senha do portal para o CPF (troca obrigatória no próximo acesso). */
+/**
+ * Volta o portal ao estado de primeiro acesso: senha = CPF, troca obrigatória e
+ * novo aceite dos termos (quem aceitou antes pode não ter sido o locatário).
+ */
 export async function resetarSenhaPortal(clienteId: string) {
   const usuario = await requireStaff();
   await prisma.cliente.updateMany({
     where: { id: clienteId, locadoraId: usuario.locadoraId },
-    data: { portalSenhaHash: null, portalTrocarSenha: true, portalFalhas: 0, portalBloqueadoAte: null },
+    data: {
+      portalSenhaHash: null,
+      portalTrocarSenha: true,
+      portalAceiteEm: null,
+      portalFalhas: 0,
+      portalBloqueadoAte: null,
+    },
   });
   revalidatePath(`/clientes/${clienteId}`);
 }

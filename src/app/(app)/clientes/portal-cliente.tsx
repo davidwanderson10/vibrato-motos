@@ -82,7 +82,8 @@ export function PortalCliente({
 
       <Modal open={confirmar} onClose={() => setConfirmar(false)} title="Resetar senha do portal">
         <p className="text-sm text-muted">
-          A senha volta a ser o CPF do cliente e ele vai precisar criar uma nova no próximo acesso. Quem estiver
+          A senha volta a ser o CPF do cliente e, no próximo acesso, ele cria uma senha nova e aceita os termos de
+          novo, como no primeiro acesso. Quem estiver
           logado com a senha antiga é desconectado.
         </p>
         <div className="mt-5 flex justify-end gap-2">
