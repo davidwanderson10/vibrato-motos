@@ -5,8 +5,9 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { addDays } from "date-fns";
+import { diaDevolucao } from "@/lib/pagamentos";
 import { prisma } from "@/lib/prisma";
-import { calcularAtraso, hojeLocal, marcaEncargos, type Atraso, type RegraAtraso } from "@/lib/cobranca";
+import { calcularAtraso, hojeLocal, meioDia, marcaEncargos, type Atraso, type RegraAtraso } from "@/lib/cobranca";
 import { pixCopiaECola } from "@/lib/pix";
 import { criarCob, consultarCob, interConfigurado, ErroInter } from "@/lib/inter";
 import { formatBRL } from "@/lib/utils";
@@ -43,6 +44,10 @@ export async function situacaoCobranca(locacaoId: string, dia: string | null) {
   const hoje = hojeLocal();
   const valorAluguel = Number(loc.valorAluguel);
 
+  // Locação encerrada: o aluguel do dia da devolução em diante foi cancelado.
+  const cancelado =
+    !!dia && loc.status === "encerrada" && !!loc.dataEncerramento && dia >= diaDevolucao(loc.dataEncerramento);
+
   let aluguelPago = false;
   if (dia) {
     const inicio = inicioDia(dia);
@@ -64,9 +69,10 @@ export async function situacaoCobranca(locacaoId: string, dia: string | null) {
     })
   ).map((p) => ({ id: p.id, valor: Number(p.valor) }));
   const pendente = Math.round(pendencias.reduce((s, p) => s + p.valor, 0) * 100) / 100;
-  const atraso: Atraso | null = dia && !aluguelPago ? calcularAtraso(dia, valorAluguel, regra, hoje) : null;
+  const atraso: Atraso | null =
+    dia && !aluguelPago && !cancelado ? calcularAtraso(dia, valorAluguel, regra, hoje) : null;
   const total = Math.round(((atraso?.total ?? 0) + pendente) * 100) / 100;
-  return { loc, regra, hoje, valorAluguel, aluguelPago, pendencias, pendente, atraso, total };
+  return { loc, regra, hoje, valorAluguel, aluguelPago, cancelado, pendencias, pendente, atraso, total };
 }
 
 export type Situacao = NonNullable<Awaited<ReturnType<typeof situacaoCobranca>>>;
@@ -196,6 +202,9 @@ export async function baixarCobranca(
 ): Promise<boolean> {
   const pagaEm = new Date(pix.horario);
   const quando = Number.isNaN(pagaEm.getTime()) ? new Date() : pagaEm;
+  // O horário do Pix vem com hora; um Pix depois das 21h em Fortaleza já é
+  // "amanhã" em UTC. As baixas guardam só o dia do pagamento em Fortaleza.
+  const diaPago = meioDia(hojeLocal(quando));
   return prisma.$transaction(async (tx) => {
     const marcou = await tx.cobrancaPix.updateMany({
       where: { id: cobrancaId, status: { not: "paga" } },
@@ -235,8 +244,8 @@ export async function baixarCobranca(
             tipo: "entrada",
             categoria: "outras_entradas",
             valor,
-            dataVencimento: quando,
-            dataPagamento: quando,
+            dataVencimento: diaPago,
+            dataPagamento: diaPago,
             status: "pago",
             formaPagamento: "pix",
             observacao: `${obsBase} — aluguel de ${dataBR(c.dia)} já estava baixado manualmente; conferir`,
@@ -245,7 +254,7 @@ export async function baixarCobranca(
       } else if (existente) {
         await tx.transacao.update({
           where: { id: existente.id },
-          data: { valor, status: "pago", dataPagamento: quando, formaPagamento: "pix", observacao: obs },
+          data: { valor, status: "pago", dataPagamento: diaPago, formaPagamento: "pix", observacao: obs },
         });
       } else {
         await tx.transacao.create({
@@ -257,7 +266,7 @@ export async function baixarCobranca(
             categoria: "aluguel",
             valor,
             dataVencimento: inicio,
-            dataPagamento: quando,
+            dataPagamento: diaPago,
             status: "pago",
             formaPagamento: "pix",
             observacao: obs,
@@ -273,7 +282,7 @@ export async function baixarCobranca(
     if (comp.pendencias.length) {
       await tx.transacao.updateMany({
         where: { id: { in: comp.pendencias }, status: "pendente" },
-        data: { status: "pago", dataPagamento: quando, formaPagamento: "pix" },
+        data: { status: "pago", dataPagamento: diaPago, formaPagamento: "pix" },
       });
     }
     return true;

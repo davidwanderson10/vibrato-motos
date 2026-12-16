@@ -88,6 +88,20 @@ export function inicioDoDia(d: Date): Date {
 }
 
 /**
+ * Último instante em que uma locação encerrada ainda gera aluguel: o fim do dia
+ * anterior à devolução. A semana é paga adiantada, então o vencimento do próprio
+ * dia da devolução já seria da semana seguinte e não é cobrado.
+ */
+export function fimDasCobrancas(dataEncerramento: Date): Date {
+  return new Date(inicioDoDia(dataEncerramento).getTime() - 1);
+}
+
+/** Primeiro dia (aaaa-mm-dd) que não é mais cobrado: o dia da devolução. */
+export function diaDevolucao(dataEncerramento: Date): string {
+  return chaveDia(dataEncerramento);
+}
+
+/**
  * Todos os vencimentos de uma locação desde o início até antes de `ate`:
  * o 1º no dia do início (pago no ato) e os seguintes na mesma sequência
  * que o Checklist usa (ancorada no "próximo pagamento").

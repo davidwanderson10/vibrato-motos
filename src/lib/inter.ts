@@ -190,6 +190,14 @@ export async function consultarCob(txid: string): Promise<CobInter> {
   return r.json as CobInter;
 }
 
+/** Cancela uma cobrança ainda não paga (PATCH /pix/v2/cob/{txid}). */
+export async function removerCob(txid: string): Promise<void> {
+  const r = await api("PATCH", `/pix/v2/cob/${txid}`, { status: "REMOVIDA_PELO_USUARIO_RECEBEDOR" });
+  if (r.status !== 200) {
+    throw new ErroInter(`Inter não cancelou a cobrança (HTTP ${r.status}): ${detalhe(r.json)}`, r.status);
+  }
+}
+
 /** Cadastra a URL que o Inter chama quando um Pix da chave é recebido. */
 export async function configurarWebhook(chave: string, url: string): Promise<void> {
   const r = await api("PUT", `/pix/v2/webhook/${encodeURIComponent(chave)}`, { webhookUrl: url });

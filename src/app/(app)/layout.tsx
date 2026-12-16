@@ -1,5 +1,8 @@
 import { requireUser } from "@/lib/auth";
 import { Sidebar } from "@/components/app-shell/sidebar";
+import { Sininho } from "@/components/app-shell/sininho";
+import { isInvestidor } from "@/lib/permissoes";
+import { buscarAlertas } from "@/lib/alertas";
 
 export default async function AppLayout({
   children,
@@ -8,6 +11,9 @@ export default async function AppLayout({
 }) {
   const usuario = await requireUser();
 
+  // Sininho de alertas: só para a equipe (investidor não vê pendências da locadora).
+  const alertas = isInvestidor(usuario) ? null : await buscarAlertas(usuario.locadoraId);
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar
@@ -15,8 +21,14 @@ export default async function AppLayout({
         locadoraNome={usuario.locadora.nome}
         cargo={usuario.cargo}
         permissoes={usuario.permissoes}
+        sino={alertas && <Sininho {...alertas} escuro />}
       />
       <main className="flex-1 overflow-x-hidden">
+        {alertas && (
+          <header className="sticky top-0 z-30 hidden h-14 items-center justify-end border-b border-border bg-surface/90 px-8 backdrop-blur md:flex">
+            <Sininho {...alertas} />
+          </header>
+        )}
         <div className="mx-auto max-w-7xl px-4 py-6 md:px-8">{children}</div>
       </main>
     </div>

@@ -1,3 +1,4 @@
+import { agoraLocal } from "@/lib/cobranca";
 import { startOfMonth, subMonths, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { prisma } from "@/lib/prisma";
@@ -32,7 +33,7 @@ export default async function DashboardPage({
   const escopoV = veiculoWhere(usuario);
   const escopoL = porVeiculoWhere(usuario);
   const loc = usuario.locadoraId;
-  const now = new Date();
+  const now = agoraLocal(); // relógio de Fortaleza (o servidor roda em UTC)
   const inicio12 = startOfMonth(subMonths(now, 11));
 
   const sp = await searchParams;

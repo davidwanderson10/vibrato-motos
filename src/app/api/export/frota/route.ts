@@ -1,3 +1,4 @@
+import { hojeLocal } from "@/lib/cobranca";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
@@ -71,6 +72,6 @@ export async function GET(request: Request) {
     { header: "Renavam", key: "renavam", width: 16 },
   ], linhas);
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeLocal();
   return respostaXlsx(buffer, `frota-${hoje}.xlsx`);
 }

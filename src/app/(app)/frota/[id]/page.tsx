@@ -20,6 +20,10 @@ import { formatBRL, formatDate } from "@/lib/utils";
 import { EditarLimitado } from "../editar-limitado";
 import { DocumentosVeiculo } from "../documentos-veiculo";
 import { chaveModelo } from "@/lib/portal-dados";
+import { isInvestidor } from "@/lib/permissoes";
+import { hojeLocal } from "@/lib/cobranca";
+import { vencimentosDasMotos, finalDaPlaca, DIAS_AVISO, type Vencimento } from "@/lib/vencimentos";
+import { MarcarPago } from "../../vencimentos/marcar-pago";
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -28,6 +32,13 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="text-right font-medium">{value || "—"}</span>
     </div>
   );
+}
+
+function SituacaoVenc({ v }: { v: Vencimento }) {
+  if (v.dias < 0) return <Badge tone="danger" className="ml-2">Vencido há {-v.dias} {v.dias === -1 ? "dia" : "dias"}</Badge>;
+  if (v.dias === 0) return <Badge tone="danger" className="ml-2">Vence hoje</Badge>;
+  if (v.dias <= DIAS_AVISO) return <Badge tone="warning" className="ml-2">Vence em {v.dias} {v.dias === 1 ? "dia" : "dias"}</Badge>;
+  return null;
 }
 
 export default async function VeiculoDetalhePage({
@@ -66,6 +77,14 @@ export default async function VeiculoDetalhePage({
         select: { chave: true },
       })
     : null;
+  // Licenciamento e IPVA: os do ano em diante e os anteriores ainda em aberto.
+  const anoAtual = Number(hojeLocal().slice(0, 4));
+  const vencs = (await vencimentosDasMotos(usuario.locadoraId, { veiculoId: veiculo.id })).filter(
+    (v) => v.ano >= anoAtual || !v.pagoEm,
+  );
+  const final = finalDaPlaca(veiculo.placa);
+  const podeMarcar = !isInvestidor(usuario);
+
   const [fotoUrl, crlvUrl] = await Promise.all([
     fotoModelo ? presignedGetUrl(fotoModelo.chave).catch(() => null) : null,
     veiculo.crlvChave ? presignedGetUrl(veiculo.crlvChave).catch(() => null) : null,
@@ -116,14 +135,6 @@ export default async function VeiculoDetalhePage({
             <InfoRow label="Chassi" value={veiculo.chassi} />
             <InfoRow label="Nº do motor" value={veiculo.motor} />
             <InfoRow
-              label="Licenciamento"
-              value={
-                veiculo.licenciamento
-                  ? `Pago até ${veiculo.licenciamento.slice(5)}/${veiculo.licenciamento.slice(0, 4)}`
-                  : null
-              }
-            />
-            <InfoRow
               label="Documento (CRLV)"
               value={
                 crlvUrl ? (
@@ -152,6 +163,51 @@ export default async function VeiculoDetalhePage({
             kmAtual={veiculo.kmAtual}
             observacoes={veiculo.observacoes}
           />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                Licenciamento e IPVA{final != null ? ` · final ${final}` : ""}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {vencs.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {final == null
+                    ? "A placa não termina em número; não dá para achar o vencimento."
+                    : <>Nenhuma data cadastrada para o final {final}. Cadastre em{" "}
+                        <Link href="/vencimentos" className="text-brand hover:underline">Licenciamento e IPVA</Link>.</>}
+                </p>
+              ) : (
+                <div className="divide-y divide-border">
+                  {vencs.map((v) => (
+                    <div key={`${v.tipo}-${v.ano}-${v.parcela}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <div>
+                        <span className="font-medium">
+                          {v.tipo === "licenciamento" ? `Licenciamento ${v.ano}` : `IPVA ${v.ano} · ${v.parcela}ª parcela`}
+                        </span>
+                        <span className="ml-2 text-muted">vence {v.vencimento.split("-").reverse().join("/")}</span>
+                        {!v.pagoEm && <SituacaoVenc v={v} />}
+                      </div>
+                      {podeMarcar ? (
+                        <MarcarPago item={v} compacto />
+                      ) : v.pagoEm ? (
+                        <span className="text-success">Pago em {v.pagoEm.split("-").reverse().join("/")}</span>
+                      ) : (
+                        <span className="text-muted">Em aberto</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {veiculo.licenciamento && (
+                <p className="mt-2 text-xs text-muted">
+                  Anotação antiga do cadastro: licenciamento pago até{" "}
+                  {veiculo.licenciamento.slice(5)}/{veiculo.licenciamento.slice(0, 4)}.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
           <div>
             <DocumentosVeiculo veiculoId={veiculo.id} docs={docs} />

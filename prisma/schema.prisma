@@ -170,6 +170,8 @@ model Locadora {
   modelosContrato ModeloContrato[]
   contratosGerados ContratoGerado[]
   cobrancasPix   CobrancaPix[]
+  vencimentosLicenciamento VencimentoLicenciamento[]
+  parcelasIpva   ParcelaIpva[]
 
   @@map("locadora")
 }
@@ -232,7 +234,7 @@ model Veiculo {
   proprietario  String? // dono, quando não é própria (investidor) — texto livre
   investidorId  String?       @map("investidor_id") // usuário investidor dono da moto
   observacoes   String? // anotações/ocorrências
-  licenciamento String? // mês até quando o licenciamento está pago (aaaa-mm)
+  licenciamento String? // LEGADO: "pago até" (aaaa-mm), antes do calendário. Só leitura.
   crlvChave     String?       @map("crlv_chave") // documento da moto (CRLV), sempre visível ao locatário
   crlvNome      String?       @map("crlv_nome")
   // Conta de destino do aluguel quando não é a da locadora (ex.: moto de investidor).
@@ -248,6 +250,7 @@ model Veiculo {
   documentosGerais Documento[]
   manutencoes Manutencao[]
   despesasRecorrentes DespesaRecorrente[]
+  pagamentosDocumento PagamentoDocumento[]
 
   @@unique([locadoraId, placa])
   @@index([locadoraId])
@@ -576,4 +579,54 @@ model FotoModelo {
 
   @@unique([locadoraId, chaveModelo])
   @@map("foto_modelo")
+}
+
+// ===================== Licenciamento e IPVA =====================
+// Calendário do Detran-CE: o vencimento depende do último dígito da placa (final 1 a 0).
+
+// Vencimento do licenciamento de um final de placa num ano.
+model VencimentoLicenciamento {
+  id         String   @id @default(cuid())
+  locadoraId String   @map("locadora_id")
+  ano        Int
+  final      Int // último dígito da placa (0 a 9)
+  vencimento DateTime // meio-dia local
+
+  locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+
+  @@unique([locadoraId, ano, final])
+  @@map("vencimento_licenciamento")
+}
+
+// Parcela do IPVA de um final de placa num ano.
+model ParcelaIpva {
+  id         String   @id @default(cuid())
+  locadoraId String   @map("locadora_id")
+  ano        Int
+  final      Int // último dígito da placa (0 a 9)
+  parcela    Int // 1, 2, 3...
+  vencimento DateTime // meio-dia local
+
+  locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+
+  @@unique([locadoraId, ano, final, parcela])
+  @@map("parcela_ipva")
+}
+
+// Licenciamento ou parcela do IPVA já paga de uma moto.
+model PagamentoDocumento {
+  id            String   @id @default(cuid())
+  veiculoId     String   @map("veiculo_id")
+  tipo          String // licenciamento | ipva
+  ano           Int
+  parcela       Int      @default(0) // 0 no licenciamento
+  dataPagamento DateTime @map("data_pagamento")
+  valor         Decimal? @db.Decimal(12, 2)
+  transacaoId   String?  @map("transacao_id") // saída lançada em Finanças, quando informou valor
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+
+  @@unique([veiculoId, tipo, ano, parcela])
+  @@map("pagamento_documento")
 }

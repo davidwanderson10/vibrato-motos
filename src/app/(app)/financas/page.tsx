@@ -1,3 +1,4 @@
+import { hojeLocal } from "@/lib/cobranca";
 import { startOfMonth, startOfDay, endOfDay, format } from "date-fns";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -60,7 +61,7 @@ export default async function FinancasPage({
   const now = new Date();
   // Período padrão: 1º dia do mês corrente → hoje. O usuário pode alterar.
   const deStr = sp.de || format(startOfMonth(now), "yyyy-MM-dd");
-  const ateStr = sp.ate || format(now, "yyyy-MM-dd");
+  const ateStr = sp.ate || hojeLocal(); // hoje em Fortaleza
   const deDate = startOfDay(parseDateOnly(deStr));
   const ateDate = endOfDay(parseDateOnly(ateStr));
   const periodoWhere = { gte: deDate, lte: ateDate };

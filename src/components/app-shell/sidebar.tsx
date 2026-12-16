@@ -15,11 +15,13 @@ export function Sidebar({
   locadoraNome,
   cargo,
   permissoes,
+  sino,
 }: {
   usuarioNome: string;
   locadoraNome: string;
   cargo: string;
   permissoes: string[];
+  sino?: React.ReactNode; // sininho de alertas (na barra do celular)
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -96,13 +98,16 @@ export function Sidebar({
           height={40}
           className="h-9 w-auto"
         />
-        <button
-          onClick={() => setOpen(true)}
-          className="text-white"
-          aria-label="Abrir menu"
-        >
-          <Menu className="h-6 w-6" />
-        </button>
+        <div className="flex items-center gap-2">
+          {sino}
+          <button
+            onClick={() => setOpen(true)}
+            className="text-white"
+            aria-label="Abrir menu"
+          >
+            <Menu className="h-6 w-6" />
+          </button>
+        </div>
       </div>
 
       {/* Sidebar desktop */}

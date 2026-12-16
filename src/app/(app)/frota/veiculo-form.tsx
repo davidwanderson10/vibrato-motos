@@ -29,7 +29,6 @@ export interface VeiculoDTO {
   vendedor: string | null;
   propria: boolean;
   proprietario: string | null;
-  licenciamento: string | null; // aaaa-mm
   crlvNome: string | null;
   pixChave: string | null;
   pixTitular: string | null;
@@ -172,16 +171,10 @@ function VeiculoForm({
 
       <div className="mb-3 rounded-xl border border-border bg-background p-3">
         <p className="mb-2 text-sm font-semibold">Documento e foto (aparecem no portal do locatário)</p>
+        <p className="mb-2 text-xs text-muted">
+          O licenciamento e o IPVA agora seguem o calendário do menu Licenciamento e IPVA, pelo final da placa.
+        </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Licenciamento pago até (mês)" htmlFor="licenciamento">
-            <Input
-              id="licenciamento"
-              name="licenciamento"
-              type="month"
-              placeholder="mm/aaaa"
-              defaultValue={v?.licenciamento ?? ""}
-            />
-          </Field>
           <Field label="Documento da moto — CRLV (imagem ou PDF)" htmlFor="crlv">
             <input id="crlv" name="crlv" type="file" accept="image/*,application/pdf" className={arquivoCls} />
             {v?.crlvNome && (

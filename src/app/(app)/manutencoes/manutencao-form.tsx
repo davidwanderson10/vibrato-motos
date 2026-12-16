@@ -1,5 +1,7 @@
 "use client";
 
+import { hojeLocal } from "@/lib/cobranca";
+
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil, FileText, Trash2, Paperclip } from "lucide-react";
@@ -69,11 +71,7 @@ export interface ManutencaoDTO {
   documentos: { id: string; nome: string; url: string }[];
 }
 
-function hoje() {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const hoje = () => hojeLocal(); // dia de hoje em Fortaleza
 
 function AnexoExistente({
   doc,

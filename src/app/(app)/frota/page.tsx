@@ -1,3 +1,4 @@
+import { agoraLocal } from "@/lib/cobranca";
 import Link from "next/link";
 import { List, LayoutGrid } from "lucide-react";
 import { Prisma } from "@/generated/prisma/client";
@@ -99,10 +100,6 @@ export default async function FrotaPage({
     { label: "Renavam", value: v.renavam },
     { label: "Chassi", value: v.chassi },
     { label: "Nº do motor", value: v.motor },
-    {
-      label: "Licenciamento",
-      value: v.licenciamento ? `Pago até ${v.licenciamento.slice(5)}/${v.licenciamento.slice(0, 4)}` : "—",
-    },
     { label: "Documento (CRLV)", value: v.crlvNome ?? "—" },
     {
       label: "Pix do aluguel",
@@ -125,7 +122,7 @@ export default async function FrotaPage({
     ? Math.round(anos.reduce((s, a) => s + a, 0) / anos.length)
     : null;
 
-  const now = new Date();
+  const now = agoraLocal(); // relógio de Fortaleza (o servidor roda em UTC)
   const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1);
   const fimMes = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const custoMesAgg = await prisma.transacao.aggregate({
@@ -162,7 +159,6 @@ export default async function FrotaPage({
     vendedor: v.vendedor,
     propria: v.propria,
     proprietario: v.proprietario,
-    licenciamento: v.licenciamento,
     crlvNome: v.crlvNome,
     pixChave: v.pixChave,
     pixTitular: v.pixTitular,

@@ -1,3 +1,4 @@
+import { agoraLocal } from "@/lib/cobranca";
 import { startOfMonth } from "date-fns";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -95,7 +96,7 @@ export default async function LocacoesPage({
   );
 
   // Aluguéis em atraso no mês (vencidos e não marcados como recebidos).
-  const now = new Date();
+  const now = agoraLocal(); // relógio de Fortaleza (o servidor roda em UTC)
   const inicioMes = startOfMonth(now);
   const pagos = await prisma.transacao.findMany({
     where: {

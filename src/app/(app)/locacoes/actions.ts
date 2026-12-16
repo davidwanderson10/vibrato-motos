@@ -5,6 +5,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { parseDateOnly } from "@/lib/utils";
+import { hojeLocal } from "@/lib/cobranca";
+import { chaveDia, inicioDoDia } from "@/lib/pagamentos";
+import { interConfigurado, removerCob } from "@/lib/inter";
 import { uploadObject } from "@/lib/storage";
 
 export type LocacaoFormState = { ok?: boolean; id?: string; error?: string } | undefined;
@@ -397,7 +400,7 @@ export async function updateLocacao(
           status: d.status,
           dataEncerramento:
             d.status === "encerrada"
-              ? (existente.dataEncerramento ?? new Date())
+              ? (existente.dataEncerramento ?? parseDateOnly(hojeLocal()))
               : null,
         },
       });
@@ -442,24 +445,112 @@ export async function updateLocacao(
   return { ok: true };
 }
 
-export async function encerrarLocacao(id: string) {
+export interface PreviaEncerramento {
+  erro?: string;
+  aCancelar: { dia: string; valor: number }[]; // aluguéis lançados e não pagos que serão cancelados
+  pagosDepois: { dia: string; valor: number }[]; // já pagos com vencimento na devolução ou depois
+}
+
+/** Valida a data de devolução (aaaa-mm-dd): não pode ser futura nem antes do início. */
+function validarDevolucao(data: string, dataInicio: Date): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return "Informe a data de devolução.";
+  if (data > hojeLocal()) return "A data de devolução não pode ser futura.";
+  if (data < chaveDia(dataInicio)) return "A devolução não pode ser antes do início da locação.";
+  return null;
+}
+
+/** Aluguéis lançados com vencimento no dia da devolução ou depois. */
+async function alugueisAposDevolucao(locacaoId: string, data: string) {
+  const ts = await prisma.transacao.findMany({
+    where: {
+      locacaoId,
+      categoria: "aluguel",
+      status: { in: ["pendente", "pago"] },
+      dataVencimento: { gte: inicioDoDia(parseDateOnly(data)) },
+    },
+    select: { id: true, status: true, valor: true, dataVencimento: true },
+    orderBy: { dataVencimento: "asc" },
+  });
+  const item = (t: (typeof ts)[number]) => ({ dia: chaveDia(t.dataVencimento!), valor: Number(t.valor) });
+  return {
+    pendentes: ts.filter((t) => t.status === "pendente"),
+    aCancelar: ts.filter((t) => t.status === "pendente").map(item),
+    pagosDepois: ts.filter((t) => t.status === "pago").map(item),
+  };
+}
+
+/** O que acontece se encerrar na data informada (mostrado antes de confirmar). */
+export async function previaEncerramento(id: string, data: string): Promise<PreviaEncerramento> {
+  const usuario = await requireStaff();
+  const locacao = await prisma.locacao.findFirst({
+    where: { id, locadoraId: usuario.locadoraId },
+    select: { id: true, dataInicio: true },
+  });
+  if (!locacao) return { erro: "Locação não encontrada.", aCancelar: [], pagosDepois: [] };
+  const erro = validarDevolucao(data, locacao.dataInicio);
+  if (erro) return { erro, aCancelar: [], pagosDepois: [] };
+  const { aCancelar, pagosDepois } = await alugueisAposDevolucao(id, data);
+  return { aCancelar, pagosDepois };
+}
+
+/**
+ * Encerra a locação na data da devolução (padrão: hoje em Fortaleza).
+ * Do dia da devolução em diante não há mais aluguel: a semana é paga adiantada,
+ * então o vencimento do próprio dia já seria da semana seguinte. Aluguéis
+ * lançados e não pagos nesse período são cancelados, e os Pix em aberto também.
+ * Os já pagos não são mexidos.
+ */
+export async function encerrarLocacao(id: string, data?: string): Promise<{ ok?: boolean; error?: string }> {
   const usuario = await requireStaff();
   const locacao = await prisma.locacao.findFirst({
     where: { id, locadoraId: usuario.locadoraId },
   });
-  if (!locacao) return;
+  if (!locacao) return { error: "Locação não encontrada." };
+  const dia = data || hojeLocal();
+  const erro = validarDevolucao(dia, locacao.dataInicio);
+  if (erro) return { error: erro };
+
+  const { pendentes } = await alugueisAposDevolucao(id, dia);
+  const pixAbertos = await prisma.cobrancaPix.findMany({
+    where: { locacaoId: id, status: "ativa", dia: { gte: dia } },
+    select: { id: true, txid: true },
+  });
 
   await prisma.$transaction(async (tx) => {
     await tx.locacao.update({
       where: { id },
-      data: { status: "encerrada", dataEncerramento: new Date() },
+      data: { status: "encerrada", dataEncerramento: parseDateOnly(dia) },
     });
     await tx.veiculo.update({
       where: { id: locacao.veiculoId },
       data: { status: "disponivel" },
     });
+    if (pendentes.length) {
+      await tx.transacao.updateMany({
+        where: { id: { in: pendentes.map((t) => t.id) } },
+        data: {
+          status: "cancelado",
+          observacao: `Cancelado: moto devolvida em ${dia.split("-").reverse().join("/")}`,
+        },
+      });
+    }
+    if (pixAbertos.length) {
+      await tx.cobrancaPix.updateMany({
+        where: { id: { in: pixAbertos.map((c) => c.id) } },
+        data: { status: "expirada" },
+      });
+    }
   });
 
-  revalidatePath("/locacoes");
-  revalidatePath("/frota");
+  // Cancela no banco também, para o Pix não poder mais ser pago.
+  if (interConfigurado()) {
+    for (const c of pixAbertos) {
+      await removerCob(c.txid).catch((e) =>
+        console.error("[inter] falha ao cancelar cobrança:", e instanceof Error ? e.message : e),
+      );
+    }
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

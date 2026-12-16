@@ -1,3 +1,4 @@
+import { hojeLocal } from "@/lib/cobranca";
 import Link from "next/link";
 import { headers } from "next/headers";
 import {
@@ -22,7 +23,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { StatCard } from "@/components/ui/card";
 import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
 import { formatBRL } from "@/lib/utils";
-import { datasVencimento, chaveDia, type Frequencia } from "@/lib/pagamentos";
+import { datasVencimento, chaveDia, fimDasCobrancas, type Frequencia } from "@/lib/pagamentos";
 import { ReceberPagamento } from "./receber-pagamento";
 import { Calendario } from "./calendario";
 import { DespesasView } from "./despesas-view";
@@ -68,7 +69,8 @@ export default async function ChecklistPage({
   const aba = sp.aba === "despesas" ? "despesas" : "alugueis";
 
   // Mês selecionado (?mes=YYYY-MM) ou atual.
-  let mesDate = new Date();
+  const [hy, hm] = hojeLocal().split("-").map(Number);
+  let mesDate = new Date(hy, hm - 1, 1); // mês de hoje em Fortaleza
   if (sp.mes && /^\d{4}-\d{2}$/.test(sp.mes)) {
     const [y, m] = sp.mes.split("-").map(Number);
     mesDate = new Date(y, m - 1, 1);
@@ -136,10 +138,9 @@ export default async function ChecklistPage({
     const itens: Item[] = [];
     for (const l of locacoes) {
       const primeira = l.dataProximoPagamento ?? l.dataInicio;
-      const fimGeracao =
-        l.dataEncerramento && l.dataEncerramento < fimMes
-          ? l.dataEncerramento
-          : fimMes;
+      // Encerrada: nada do dia da devolução em diante.
+      const fimEnc = l.dataEncerramento ? fimDasCobrancas(l.dataEncerramento) : null;
+      const fimGeracao = fimEnc && fimEnc < fimMes ? fimEnc : fimMes;
       const dues = datasVencimento(
         primeira,
         l.frequenciaPagamento as Frequencia,
