@@ -75,6 +75,12 @@ export default async function FrotaPage({
   const veiculos = await prisma.veiculo.findMany({
     where,
     orderBy: [{ status: "asc" }, { placa: "asc" }],
+    include: { modelosContrato: { select: { id: true } } },
+  });
+  const modelosContrato = await prisma.modeloContrato.findMany({
+    where: { locadoraId: usuario.locadoraId },
+    select: { id: true, nome: true },
+    orderBy: { nome: "asc" },
   });
 
   // Query string dos filtros atuais para o export.
@@ -104,6 +110,14 @@ export default async function FrotaPage({
       value: v.licenciamento ? `Pago até ${v.licenciamento.slice(5)}/${v.licenciamento.slice(0, 4)}` : "—",
     },
     { label: "Documento (CRLV)", value: v.crlvNome ?? "—" },
+    {
+      label: "Contratos",
+      value:
+        modelosContrato
+          .filter((m) => v.modeloIds.includes(m.id))
+          .map((m) => m.nome)
+          .join(", ") || "Todos (nenhum escolhido)",
+    },
     {
       label: "Pix do aluguel",
       value: v.pixChave ? `${v.pixTitular ?? "Dono"} · ${v.pixChave}` : "Conta da locadora",
@@ -166,6 +180,7 @@ export default async function FrotaPage({
     crlvNome: v.crlvNome,
     pixChave: v.pixChave,
     pixTitular: v.pixTitular,
+    modeloIds: v.modelosContrato.map((m) => m.id),
   }));
 
   return (
@@ -176,7 +191,7 @@ export default async function FrotaPage({
         action={
           <div className="flex gap-2">
             <ExcelButton href={`/api/export/frota?${exportQs.toString()}`} />
-            {!investidor && <NovoVeiculoButton />}
+            {!investidor && <NovoVeiculoButton modelos={modelosContrato} />}
           </div>
         }
       />
@@ -308,7 +323,7 @@ export default async function FrotaPage({
                 <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
                 {!investidor && (
                   <>
-                    <EditarVeiculoButton veiculo={v} />
+                    <EditarVeiculoButton veiculo={v} modelos={modelosContrato} />
                     <DeleteVeiculoButton id={v.id} placa={v.placa} />
                   </>
                 )}
@@ -365,7 +380,7 @@ export default async function FrotaPage({
                     <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
                     {!investidor && (
                       <>
-                        <EditarVeiculoButton veiculo={v} />
+                        <EditarVeiculoButton veiculo={v} modelos={modelosContrato} />
                         <DeleteVeiculoButton id={v.id} placa={v.placa} />
                       </>
                     )}

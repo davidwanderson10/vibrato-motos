@@ -147,6 +147,20 @@ export default async function LocacoesPage({
     }),
   ]);
 
+  // Contratos e quais cada moto pode usar (lista vazia = todos).
+  const modelosContrato = await prisma.modeloContrato.findMany({
+    where: { locadoraId: usuario.locadoraId },
+    select: { id: true, nome: true, compra: true, veiculos: { select: { id: true } } },
+    orderBy: { nome: "asc" },
+  });
+  const porVeiculo: Record<string, string[]> = {};
+  for (const m of modelosContrato)
+    for (const v of m.veiculos) (porVeiculo[v.id] ??= []).push(m.id);
+  const contratos = {
+    modelos: modelosContrato.map(({ id, nome, compra }) => ({ id, nome, compra })),
+    porVeiculo,
+  };
+
   const veiculoLabel = (v: {
     placa: string;
     marca: string | null;
@@ -186,6 +200,7 @@ export default async function LocacoesPage({
                 veiculos={veiculosDispOpt}
                 clientes={clientesOpt}
                 atendentes={atendentesOpt}
+                contratos={contratos}
               />
             )}
           </div>
@@ -305,6 +320,7 @@ export default async function LocacoesPage({
                       veiculos={veiculosParaEdicao(l.veiculoId)}
                       clientes={clientesOpt}
                       atendentes={atendentesOpt}
+                      contratos={contratos}
                       locacao={{
                         id: l.id,
                         veiculoId: l.veiculoId,
@@ -326,6 +342,7 @@ export default async function LocacoesPage({
                         atendenteId: l.atendenteId,
                         seguroTerceiros: l.seguroTerceiros,
                         promessaCompra: l.promessaCompra,
+                        modeloContratoId: l.modeloContratoId,
                         caucaoPendente: l.caucaoPendente,
                         caucaoParcelada: l.caucaoParcelada,
                         status: l.status,

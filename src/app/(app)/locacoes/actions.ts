@@ -104,9 +104,34 @@ const numNull = z.preprocess(emptyToNull, z.coerce.number().nullable());
 const intNull = z.preprocess(emptyToNull, z.coerce.number().int().nullable());
 const strNull = z.preprocess(emptyToNull, z.string().nullable());
 
+/**
+ * Contrato escolhido na locação: precisa ser da locadora e, se a moto tiver
+ * contratos definidos, um deles. Retorna também se é de intenção de compra.
+ */
+async function modeloEscolhido(
+  locadoraId: string,
+  veiculoId: string,
+  modeloId: string | null,
+): Promise<{ id: string; compra: boolean } | null | string> {
+  if (!modeloId) return null;
+  const m = await prisma.modeloContrato.findFirst({
+    where: { id: modeloId, locadoraId },
+    select: { id: true, compra: true },
+  });
+  if (!m) return "Contrato inválido";
+  const daMoto = await prisma.modeloContrato.findMany({
+    where: { locadoraId, veiculos: { some: { id: veiculoId } } },
+    select: { id: true },
+  });
+  if (daMoto.length && !daMoto.some((x) => x.id === m.id))
+    return "Este contrato não está liberado para a moto escolhida.";
+  return m;
+}
+
 const schema = z
   .object({
     veiculoId: z.string().min(1, "Selecione o veículo"),
+    modeloContratoId: strNull,
     // cliente
     clienteMode: z.enum(["existente", "novo"]),
     clienteId: strNull,
@@ -176,6 +201,8 @@ export async function createLocacao(
   if (veiculo.status !== "disponivel" && d.status === "ativa") {
     return { error: "Este veículo não está disponível para alugar." };
   }
+  const modelo = await modeloEscolhido(usuario.locadoraId, d.veiculoId, d.modeloContratoId);
+  if (typeof modelo === "string") return { error: modelo };
 
   const dataInicio = new Date(d.dataInicio);
   const dataProx = d.dataProximoPagamento
@@ -229,7 +256,9 @@ export async function createLocacao(
           franquiaKmDiaria: d.franquiaKmDiaria,
           raioCirculacao: d.raioCirculacao,
           seguroTerceiros: d.seguroTerceiros,
-          promessaCompra: d.promessaCompra,
+          // Com contrato escolhido, a intenção de compra vem dele.
+          promessaCompra: modelo ? modelo.compra : d.promessaCompra,
+          modeloContratoId: modelo?.id ?? null,
           caucaoPendente: d.caucaoPendente,
           caucaoParcelada: d.caucaoParcelada,
           status: d.status,
@@ -308,6 +337,7 @@ function veicStatusFor(
 const updateSchema = z.object({
   id: z.string().min(1),
   veiculoId: z.string().min(1, "Selecione o veículo"),
+  modeloContratoId: strNull,
   clienteId: z.string().min(1, "Selecione o locatário"),
   valorAluguel: z.coerce.number().min(0, "Informe o valor do aluguel"),
   valorCaucao: numNull,
@@ -361,6 +391,8 @@ export async function updateLocacao(
   ]);
   if (!veic) return { error: "Veículo inválido" };
   if (!cli) return { error: "Cliente inválido" };
+  const modelo = await modeloEscolhido(usuario.locadoraId, d.veiculoId, d.modeloContratoId);
+  if (typeof modelo === "string") return { error: modelo };
 
   const dataInicio = new Date(d.dataInicio);
   const dataProx = d.dataProximoPagamento
@@ -391,7 +423,8 @@ export async function updateLocacao(
           franquiaKmDiaria: d.franquiaKmDiaria,
           raioCirculacao: d.raioCirculacao,
           seguroTerceiros: d.seguroTerceiros,
-          promessaCompra: d.promessaCompra,
+          promessaCompra: modelo ? modelo.compra : d.promessaCompra,
+          modeloContratoId: modelo?.id ?? null,
           caucaoPendente: d.caucaoPendente,
           caucaoParcelada: d.caucaoParcelada,
           status: d.status,

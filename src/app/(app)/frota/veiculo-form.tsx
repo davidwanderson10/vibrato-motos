@@ -33,6 +33,12 @@ export interface VeiculoDTO {
   crlvNome: string | null;
   pixChave: string | null;
   pixTitular: string | null;
+  modeloIds: string[]; // modelos de contrato que a moto pode usar
+}
+
+export interface ModeloOpt {
+  id: string;
+  nome: string;
 }
 
 const arquivoCls =
@@ -40,9 +46,11 @@ const arquivoCls =
 
 function VeiculoForm({
   veiculo,
+  modelos,
   onDone,
 }: {
   veiculo?: VeiculoDTO;
+  modelos: ModeloOpt[];
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -250,6 +258,28 @@ function VeiculoForm({
         </div>
       )}
 
+      {modelos.length > 0 && (
+        <div className="mb-3 rounded-xl border border-border bg-background p-3">
+          <p className="mb-1 text-sm font-semibold">Contratos desta moto</p>
+          <p className="mb-2 text-xs text-muted">
+            Na nova locação, só os contratos marcados aparecem para esta moto. Sem nenhum marcado, aparecem todos.
+          </p>
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            {modelos.map((m) => (
+              <label key={m.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="modeloIds"
+                  value={m.id}
+                  defaultChecked={v?.modeloIds.includes(m.id)}
+                />
+                {m.nome}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       <Field label="Status" htmlFor="status">
         <Select
           id="status"
@@ -282,7 +312,7 @@ function VeiculoForm({
   );
 }
 
-export function NovoVeiculoButton() {
+export function NovoVeiculoButton({ modelos }: { modelos: ModeloOpt[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -290,13 +320,13 @@ export function NovoVeiculoButton() {
         <Plus className="h-4 w-4" /> Novo veículo
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Novo veículo" wide>
-        <VeiculoForm onDone={() => setOpen(false)} />
+        <VeiculoForm modelos={modelos} onDone={() => setOpen(false)} />
       </Modal>
     </>
   );
 }
 
-export function EditarVeiculoButton({ veiculo }: { veiculo: VeiculoDTO }) {
+export function EditarVeiculoButton({ veiculo, modelos }: { veiculo: VeiculoDTO; modelos: ModeloOpt[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -309,7 +339,7 @@ export function EditarVeiculoButton({ veiculo }: { veiculo: VeiculoDTO }) {
         title={`Editar ${veiculo.placa}`}
         wide
       >
-        <VeiculoForm veiculo={veiculo} onDone={() => setOpen(false)} />
+        <VeiculoForm veiculo={veiculo} modelos={modelos} onDone={() => setOpen(false)} />
       </Modal>
     </>
   );

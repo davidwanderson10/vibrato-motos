@@ -128,13 +128,15 @@ export async function carregarContrato(
   const usuario = await requireStaff();
   const loc = await prisma.locacao.findFirst({
     where: { id: locacaoId, locadoraId: usuario.locadoraId },
-    include: { cliente: true, veiculo: true },
+    include: { cliente: true, veiculo: { include: { modelosContrato: { select: { id: true } } } } },
   });
   if (!loc) return { error: "Locação não encontrada" };
 
+  // Só os contratos liberados para a moto (sem nenhum definido, todos).
+  const idsDaMoto = loc.veiculo.modelosContrato.map((m) => m.id);
   const [modelos, anteriorDaLocacao, ultimoGeral] = await Promise.all([
     prisma.modeloContrato.findMany({
-      where: { locadoraId: usuario.locadoraId },
+      where: { locadoraId: usuario.locadoraId, ...(idsDaMoto.length ? { id: { in: idsDaMoto } } : {}) },
       select: { id: true, nome: true, compra: true, investidor: true },
       orderBy: { nome: "asc" },
     }),
@@ -219,6 +221,7 @@ export async function carregarContrato(
     ? modelos.find((m) => m.id === anteriorDaLocacao.modeloId)
     : undefined;
   const sugerido =
+    modelos.find((m) => m.id === loc.modeloContratoId) ??
     modeloAnterior ??
     modelos.find((m) => m.compra === loc.promessaCompra && m.investidor === !v.propria) ??
     modelos.find((m) => m.investidor === !v.propria) ??

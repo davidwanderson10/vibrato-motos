@@ -146,6 +146,19 @@ export async function saveVeiculo(
     throw e;
   }
 
+  // Contratos que a moto pode usar (só modelos da própria locadora).
+  const modeloIds = formData.getAll("modeloIds").map(String).filter(Boolean);
+  const validos = modeloIds.length
+    ? await prisma.modeloContrato.findMany({
+        where: { id: { in: modeloIds }, locadoraId: usuario.locadoraId },
+        select: { id: true },
+      })
+    : [];
+  await prisma.veiculo.update({
+    where: { id: veiculoId },
+    data: { modelosContrato: { set: validos.map((m) => ({ id: m.id })) } },
+  });
+
   // Documento da moto (CRLV): substitui o anterior, ou remove.
   if (crlv || (d.removerCrlv && crlvAntigo)) {
     let chave: string | null = null;

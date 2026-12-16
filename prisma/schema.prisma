@@ -246,6 +246,7 @@ model Veiculo {
   transacoes  Transacao[]
   documentos  DocumentoVeiculo[]
   documentosGerais Documento[]
+  modelosContrato ModeloContrato[] @relation("ModelosDaMoto") // contratos que esta moto pode usar
   manutencoes Manutencao[]
   despesasRecorrentes DespesaRecorrente[]
 
@@ -415,6 +416,7 @@ model Locacao {
   promessaCompra     Boolean             @default(false) @map("promessa_compra")
   caucaoPendente     Boolean             @default(false) @map("caucao_pendente")
   caucaoParcelada    Boolean             @default(false) @map("caucao_parcelada")
+  modeloContratoId   String?             @map("modelo_contrato_id") // contrato escolhido na criação
   status             LocacaoStatus       @default(ativa)
   dataEncerramento   DateTime?           @map("data_encerramento")
   criadoEm           DateTime            @default(now()) @map("criado_em")
@@ -423,6 +425,7 @@ model Locacao {
   veiculo    Veiculo     @relation(fields: [veiculoId], references: [id])
   cliente    Cliente     @relation(fields: [clienteId], references: [id])
   atendente  Usuario?    @relation("AtendenteLocacao", fields: [atendenteId], references: [id])
+  modeloContrato ModeloContrato? @relation("ModeloDaLocacao", fields: [modeloContratoId], references: [id], onDelete: SetNull)
   transacoes Transacao[]
   documentos Documento[]
   contratos  ContratoGerado[]
@@ -511,6 +514,8 @@ model ModeloContrato {
 
   locadora  Locadora         @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
   contratos ContratoGerado[]
+  veiculos  Veiculo[]        @relation("ModelosDaMoto")
+  locacoes  Locacao[]        @relation("ModeloDaLocacao")
 
   @@index([locadoraId])
   @@map("modelo_contrato")

@@ -20,6 +20,18 @@ export interface Opcao {
   label: string;
 }
 
+export interface ContratoOpt {
+  id: string;
+  nome: string;
+  compra: boolean;
+}
+
+/** Modelos de contrato e quais cada moto pode usar (sem lista = todos). */
+export interface ContratosDasMotos {
+  modelos: ContratoOpt[];
+  porVeiculo: Record<string, string[]>;
+}
+
 export interface Anexo {
   id: string;
   nome: string;
@@ -89,6 +101,7 @@ export interface LocacaoDTO {
   atendenteId: string | null;
   seguroTerceiros: boolean;
   promessaCompra: boolean;
+  modeloContratoId: string | null;
   caucaoPendente: boolean;
   caucaoParcelada: boolean;
   status: string;
@@ -107,12 +120,14 @@ function LocacaoForm({
   veiculos,
   clientes,
   atendentes,
+  contratos,
   locacao,
   onDone,
 }: {
   veiculos: Opcao[];
   clientes: Opcao[];
   atendentes: Opcao[];
+  contratos: ContratosDasMotos;
   locacao?: LocacaoDTO;
   onDone: (novaId?: string) => void;
 }) {
@@ -134,6 +149,18 @@ function LocacaoForm({
   }, [state, onDone, router]);
 
   const l = locacao;
+  const opcoesDe = (vId: string) => {
+    const ids = contratos.porVeiculo[vId];
+    return ids?.length ? contratos.modelos.filter((m) => ids.includes(m.id)) : contratos.modelos;
+  };
+  const [veiculoId, setVeiculoId] = useState(l?.veiculoId ?? "");
+  const opcoesContrato = veiculoId ? opcoesDe(veiculoId) : [];
+  const [modeloId, setModeloId] = useState(() => {
+    if (l?.modeloContratoId) return l.modeloContratoId;
+    const ops = l?.veiculoId ? opcoesDe(l.veiculoId) : [];
+    return ops.length === 1 ? ops[0].id : "";
+  });
+  const contratoSel = contratos.modelos.find((m) => m.id === modeloId);
 
   return (
     <form action={formAction}>
@@ -148,7 +175,14 @@ function LocacaoForm({
           id="veiculoId"
           name="veiculoId"
           required
-          defaultValue={l?.veiculoId ?? ""}
+          value={veiculoId}
+          onChange={(e) => {
+            const novo = e.target.value;
+            setVeiculoId(novo);
+            // Mantém o contrato se ele vale para a nova moto; com uma só opção, já escolhe.
+            const ops = opcoesDe(novo);
+            if (!ops.some((m) => m.id === modeloId)) setModeloId(ops.length === 1 ? ops[0].id : "");
+          }}
         >
           <option value="" disabled>
             Selecione um veículo...
@@ -160,6 +194,27 @@ function LocacaoForm({
           ))}
         </Select>
       </Field>
+
+      {contratos.modelos.length > 0 && (
+        <Field label="Contrato" htmlFor="modeloContratoId">
+          <Select
+            id="modeloContratoId"
+            name="modeloContratoId"
+            required={!isEdit}
+            disabled={!veiculoId}
+            value={modeloId}
+            onChange={(e) => setModeloId(e.target.value)}
+          >
+            <option value="">{veiculoId ? "Selecione o contrato..." : "Escolha a moto primeiro"}</option>
+            {opcoesContrato.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nome}
+                {m.compra ? " (intenção de compra)" : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
 
       {!isEdit && (
         <div className="mb-2 inline-flex overflow-hidden rounded-lg border border-border">
@@ -397,14 +452,23 @@ function LocacaoForm({
           />{" "}
           Seguro p/ terceiros
         </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="promessaCompra"
-            defaultChecked={l?.promessaCompra}
-          />{" "}
-          Promessa de compra
-        </label>
+        {contratoSel ? (
+          // A intenção de compra vem do contrato escolhido.
+          <span className="flex items-center gap-2 text-muted">
+            <input type="checkbox" checked={contratoSel.compra} disabled readOnly />
+            {contratoSel.compra && <input type="hidden" name="promessaCompra" value="on" />}
+            Promessa de compra (pelo contrato)
+          </span>
+        ) : (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="promessaCompra"
+              defaultChecked={l?.promessaCompra}
+            />{" "}
+            Promessa de compra
+          </label>
+        )}
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -465,6 +529,7 @@ export function NovaLocacaoButton(props: {
   veiculos: Opcao[];
   clientes: Opcao[];
   atendentes: Opcao[];
+  contratos: ContratosDasMotos;
 }) {
   const [open, setOpen] = useState(false);
   const [contratoDe, setContratoDe] = useState<string | null>(null);
@@ -501,6 +566,7 @@ export function EditarLocacaoButton(props: {
   veiculos: Opcao[];
   clientes: Opcao[];
   atendentes: Opcao[];
+  contratos: ContratosDasMotos;
   locacao: LocacaoDTO;
 }) {
   const [open, setOpen] = useState(false);
