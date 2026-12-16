@@ -1,4 +1,5 @@
 "use server";
+import { hojeLocal, meioDia } from "@/lib/cobranca";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -188,7 +189,7 @@ export async function confirmarTransacao(id: string) {
   const usuario = await requireStaff();
   await prisma.transacao.updateMany({
     where: { id, locadoraId: usuario.locadoraId },
-    data: { status: "pago", dataPagamento: new Date() },
+    data: { status: "pago", dataPagamento: meioDia(hojeLocal()) },
   });
   revalidatePath("/financas");
 }

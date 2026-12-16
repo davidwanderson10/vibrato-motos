@@ -6,6 +6,7 @@ export type Screen =
   | "locacoes"
   | "frota"
   | "checklist"
+  | "vencimentos"
   | "financas"
   | "manutencoes"
   | "clientes"

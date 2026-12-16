@@ -25,7 +25,39 @@ export function hojeLocal(agora = new Date()): string {
   }).format(agora);
 }
 
-function diasEntre(de: string, ate: string): number {
+/**
+ * "Agora" com o relógio de Fortaleza nos campos locais da Date (ano, mês, dia,
+ * hora). Serve para contas de mês/dia no servidor, que roda em UTC: sem isso,
+ * depois das 21h do último dia do mês o "mês atual" já vira o seguinte.
+ */
+export function agoraLocal(agora = new Date()): Date {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Fortaleza",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(agora)
+      .map((x) => [x.type, x.value]),
+  );
+  return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+}
+
+/**
+ * Data de um pagamento (aaaa-mm-dd) gravada ao meio-dia UTC: é o mesmo dia em
+ * Fortaleza e no servidor (Vercel roda em UTC), então não "pula" para amanhã.
+ */
+export function meioDia(dia: string): Date {
+  const [y, m, d] = dia.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12));
+}
+
+export function diasEntre(de: string, ate: string): number {
   const [y1, m1, d1] = de.split("-").map(Number);
   const [y2, m2, d2] = ate.split("-").map(Number);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);

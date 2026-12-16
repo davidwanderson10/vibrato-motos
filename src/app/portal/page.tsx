@@ -18,6 +18,7 @@ import { frequenciaLabel } from "@/lib/enums";
 import { formatBRL, formatDate } from "@/lib/utils";
 import { buscarAtrasados, dadosCobranca, pendenciasPorLocacao } from "@/app/(app)/checklist/cobranca";
 import { sairPortal } from "./actions";
+import { vencimentosDasMotos } from "@/lib/vencimentos";
 
 export const dynamic = "force-dynamic";
 
@@ -68,8 +69,11 @@ export default async function PortalPage() {
   ]);
 
   const hoje = hojeLocal();
-  const mesAtual = hoje.slice(0, 7);
-  const licVencido = v.licenciamento ? v.licenciamento < mesAtual : false;
+  // Licenciamento do ano pelo calendário (final da placa). Sem calendário, usa a anotação antiga.
+  const licAno = (await vencimentosDasMotos(loc.locadoraId, { veiculoId: v.id })).find(
+    (x) => x.tipo === "licenciamento" && x.ano === Number(hoje.slice(0, 4)),
+  );
+  const licVencido = licAno ? !licAno.pagoEm && licAno.dias < 0 : v.licenciamento ? v.licenciamento < hoje.slice(0, 7) : false;
   const tel = telefoneWhatsApp(L.whatsapp);
   const primeiro = c.nome.trim().split(/\s+/)[0];
   const nome = primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase();
@@ -173,7 +177,13 @@ export default async function PortalPage() {
         <Info
           rotulo="Licenciamento"
           valor={
-            v.licenciamento ? (
+            licAno ? (
+              <span className={licVencido ? "text-danger" : ""}>
+                {licAno.pagoEm
+                  ? `${licAno.ano} pago`
+                  : `${licVencido ? "Vencido em" : "Vence em"} ${dataBR(licAno.vencimento)}`}
+              </span>
+            ) : v.licenciamento ? (
               <span className={licVencido ? "text-danger" : ""}>
                 {licVencido ? "Vencido em " : "Pago até "}
                 {v.licenciamento.slice(5)}/{v.licenciamento.slice(0, 4)}

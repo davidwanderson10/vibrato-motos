@@ -1,5 +1,7 @@
 "use client";
 
+import { hojeLocal } from "@/lib/cobranca";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -25,11 +27,7 @@ export interface PagarProps {
   variant?: "row" | "chip";
 }
 
-function hoje(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const hoje = () => hojeLocal(); // dia de hoje em Fortaleza
 
 export function PagarDespesa(props: PagarProps) {
   const {

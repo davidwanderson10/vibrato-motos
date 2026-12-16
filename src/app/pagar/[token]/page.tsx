@@ -34,7 +34,7 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
 
   const s = await situacaoCobranca(t.locacaoId, t.dia);
   if (!s) notFound();
-  const { loc, regra, hoje, valorAluguel, aluguelPago, pendente, atraso, total } = s;
+  const { loc, regra, hoje, valorAluguel, aluguelPago, cancelado, pendente, atraso, total } = s;
   const L = loc.locadora;
 
   const pix = await obterPix(s, t.dia);
@@ -66,6 +66,13 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
         {t.dia && aluguelPago && (
           <p className="mb-3 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
             <CheckCircle2 className="h-4 w-4 shrink-0" /> O aluguel com vencimento em {dataBR(t.dia)} já está pago.
+          </p>
+        )}
+
+        {t.dia && cancelado && (
+          <p className="mb-3 rounded-lg bg-background px-3 py-2 text-sm text-muted">
+            A cobrança com vencimento em {dataBR(t.dia)} foi cancelada: a moto foi devolvida
+            {loc.dataEncerramento ? ` em ${loc.dataEncerramento.toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}` : ""}.
           </p>
         )}
 

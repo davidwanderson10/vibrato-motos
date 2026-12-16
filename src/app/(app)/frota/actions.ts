@@ -43,15 +43,6 @@ const veiculoSchema = z.object({
   vendedor: z.preprocess(emptyToNull, z.string().nullable()),
   propria: z.preprocess((v) => v !== "nao", z.boolean()),
   proprietario: z.preprocess(emptyToNull, z.string().nullable()),
-  licenciamento: z.preprocess(
-    // Aceita "2027-09" (campo de mês) ou "09/2027" digitado.
-    (v) => {
-      const s = typeof v === "string" ? v.trim() : v;
-      const m = typeof s === "string" ? s.match(/^(\d{1,2})\/(\d{4})$/) : null;
-      return m ? `${m[2]}-${m[1].padStart(2, "0")}` : emptyToNull(s);
-    },
-    z.string().regex(/^\d{4}-\d{2}$/, "Licenciamento inválido").nullable(),
-  ),
   removerCrlv: z.preprocess((v) => v === "on", z.boolean()),
   pixChave: z.preprocess(emptyToNull, z.string().trim().max(77).nullable()),
   pixTitular: z.preprocess(emptyToNull, z.string().trim().max(60).nullable()),
@@ -109,7 +100,6 @@ export async function saveVeiculo(
     vendedor: d.vendedor,
     propria: d.propria,
     proprietario: d.propria ? null : d.proprietario,
-    licenciamento: d.licenciamento,
     // Conta própria só faz sentido para moto que não é da locadora.
     pixChave: d.propria || !d.pixChave ? null : normalizarChave(d.pixChave),
     pixTitular: d.propria ? null : d.pixTitular,

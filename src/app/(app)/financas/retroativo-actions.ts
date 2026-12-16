@@ -8,6 +8,7 @@ import {
   vencimentosDesdeInicio,
   toleranciaDias,
   chaveDia,
+  inicioDoDia,
   type Frequencia,
 } from "@/lib/pagamentos";
 
@@ -72,7 +73,9 @@ async function calcular(locadoraId: string, ate: Date) {
   const novos: Novo[] = [];
   for (const l of locacoes) {
     const freq = l.frequenciaPagamento as Frequencia;
-    const limite = l.dataEncerramento && l.dataEncerramento < ate ? l.dataEncerramento : ate;
+    // Encerrada: os vencimentos vão até o dia anterior à devolução.
+    const devolucao = l.dataEncerramento ? inicioDoDia(l.dataEncerramento) : null;
+    const limite = devolucao && devolucao < ate ? devolucao : ate;
     const datas = vencimentosDesdeInicio(l.dataInicio, l.dataProximoPagamento, freq, limite);
     const tol = toleranciaDias(freq);
     const feitos = porLocacao.get(l.id) ?? [];

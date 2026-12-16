@@ -1,7 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import { subDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
-import { datasVencimento, chaveDia, type Frequencia } from "@/lib/pagamentos";
+import { datasVencimento, chaveDia, fimDasCobrancas, type Frequencia } from "@/lib/pagamentos";
 import {
   calcularAtraso,
   hojeLocal,
@@ -161,7 +161,9 @@ export async function buscarAtrasados(
   const out: Atrasado[] = [];
   const comAtraso = new Set<string>();
   for (const l of locacoes) {
-    const fim = l.dataEncerramento && l.dataEncerramento < ontem ? l.dataEncerramento : ontem;
+    // Encerrada: não cobra o dia da devolução em diante (a semana é paga adiantada).
+    const fimEnc = l.dataEncerramento ? fimDasCobrancas(l.dataEncerramento) : null;
+    const fim = fimEnc && fimEnc < ontem ? fimEnc : ontem;
     const datas = datasVencimento(
       l.dataProximoPagamento ?? l.dataInicio,
       l.frequenciaPagamento as Frequencia,

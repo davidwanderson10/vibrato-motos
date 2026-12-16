@@ -1,11 +1,11 @@
 "use server";
+import { hojeLocal } from "@/lib/cobranca";
 
 import { revalidatePath } from "next/cache";
 import { startOfMonth, endOfMonth } from "date-fns";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
-import { chaveDia } from "@/lib/pagamentos";
 import { uploadObject, getObjectBuffer, presignedGetUrl } from "@/lib/storage";
 import {
   montarMarcadores,
@@ -159,7 +159,7 @@ export async function carregarContrato(
   const campos: Record<string, string> = {
     ...CHECKLIST_PADRAO,
     numero_contrato: await proximoNumero(usuario.locadoraId, hoje),
-    data: chaveDia(hoje),
+    data: hojeLocal(), // dia em Fortaleza (o servidor roda em UTC)
     dia_semana: String(diaBase.getDay()),
     aluguel: loc.valorAluguel.toString(),
     caucao: loc.valorCaucao?.toString() ?? "",
