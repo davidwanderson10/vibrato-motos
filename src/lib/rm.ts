@@ -199,3 +199,33 @@ export function dataRM(s: string | null | undefined): Date | null {
   const d = new Date(comFuso ? iso : `${iso}-03:00`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+// ---------------------------------------------------------------------------
+// Histórico de rotas (percurso + paradas) — sob demanda, na tela da moto.
+// ---------------------------------------------------------------------------
+
+/** Date → "AAAA-MM-DD HH:MM:SS" no horário de Fortaleza (formato da RM). */
+export function fmtRM(d: Date): string {
+  return new Date(d.getTime() - 3 * 36e5).toISOString().slice(0, 19).replace("T", " ");
+}
+
+export interface HistoricoRM {
+  historico?: Record<string, unknown>[];
+  resumo?: Record<string, unknown>;
+  [k: string]: unknown;
+}
+
+/** Percurso no período (máx. 7 dias em "completo", 32 em "paradas"). */
+export async function historicoRotasRM(
+  conta: ContaRM,
+  rmVeiculoId: number,
+  inicio: Date,
+  fim: Date,
+  tipo: "completo" | "paradas" = "completo",
+): Promise<HistoricoRM> {
+  return rmGet<HistoricoRM>(conta, `/veiculos/${rmVeiculoId}/historico-rotas/`, {
+    data_inicio: fmtRM(inicio),
+    data_fim: fmtRM(fim),
+    tipo,
+  });
+}

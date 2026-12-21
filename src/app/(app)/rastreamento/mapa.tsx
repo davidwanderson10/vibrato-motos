@@ -45,7 +45,7 @@ export function MapaFrota({ pontos, altura = 420 }: { pontos: PontoMapa[]; altur
         })
           .bindTooltip(esc(p.placa), { permanent: true, direction: "top", offset: [0, -8], className: "placa-mapa" })
           .bindPopup(
-            `<div style="min-width:180px"><a href="/frota/${encodeURIComponent(p.id)}" style="font-weight:700">${esc(p.titulo)}</a>` +
+            `<div style="min-width:180px"><a href="/rastreamento/${encodeURIComponent(p.id)}" style="font-weight:700">${esc(p.titulo)}</a>` +
               p.linhas.map((l) => `<div style="font-size:12px;margin-top:2px">${esc(l)}</div>`).join("") +
               `<div style="font-size:12px;margin-top:6px"><a href="https://www.google.com/maps?q=${p.lat},${p.lon}" target="_blank" rel="noopener noreferrer">Abrir no Google Maps</a></div></div>`,
           )

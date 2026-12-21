@@ -1,3 +1,4 @@
+import Link from "next/link";
 // Card de rastreamento (RM) na página da moto. Componente de servidor.
 
 import { MapPin } from "lucide-react";
@@ -105,6 +106,11 @@ export async function RastreioCard({ veiculoId, completo }: { veiculoId: string;
             <Linha label="Rodou nos últimos 30 dias">{km30}</Linha>
             <Linha label="Conta na RM">{nomeConta}</Linha>
             <p className="mt-2 text-xs text-muted">Atualizado em {quando(s.sincronizadoEm)}.</p>
+            {completo && (
+              <Link href={`/rastreamento/${veiculoId}`} className="mt-2 inline-block text-sm font-medium text-brand hover:underline">
+                Ver percurso e paradas →
+              </Link>
+            )}
           </>
         )}
       </CardContent>

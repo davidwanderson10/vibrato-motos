@@ -243,7 +243,7 @@ export default async function RastreamentoPage({
                   <div key={l.id} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <Link href={`/frota/${l.id}`} className="text-lg font-bold hover:text-brand hover:underline">
+                        <Link href={`/rastreamento/${l.id}`} className="text-lg font-bold hover:text-brand hover:underline">
                           {l.placa}
                         </Link>
                         <p className="text-xs text-muted">{l.locatario ?? veiculoStatusLabel[l.status]}</p>
@@ -297,7 +297,7 @@ export default async function RastreamentoPage({
                     {visiveis.map((l) => (
                       <Tr key={l.id}>
                         <Td>
-                          <Link href={`/frota/${l.id}`} className="font-semibold hover:text-brand hover:underline">
+                          <Link href={`/rastreamento/${l.id}`} className="font-semibold hover:text-brand hover:underline">
                             {l.placa}
                           </Link>
                           <p className="text-xs text-muted">
