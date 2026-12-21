@@ -5,6 +5,7 @@ export type Screen =
   | "dashboard"
   | "locacoes"
   | "frota"
+  | "rastreamento"
   | "checklist"
   | "vencimentos"
   | "financas"
