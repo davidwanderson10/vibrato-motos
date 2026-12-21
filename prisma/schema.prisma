@@ -257,6 +257,7 @@ model Veiculo {
   pagamentosDocumento PagamentoDocumento[]
   rastreio            RastreioStatus?
   rastreioSnapshots   RastreioSnapshot[]
+  rastreioDias        RastreioDia[]
 
   @@unique([locadoraId, placa])
   @@index([locadoraId])
@@ -704,4 +705,23 @@ model RastreioExecucao {
 
   @@index([rmConta, criadoEm])
   @@map("rastreio_execucao")
+}
+
+/// Resumo diário do percurso de cada moto, calculado a partir do histórico de rotas da RM.
+model RastreioDia {
+  veiculoId    String   @map("veiculo_id")
+  dia          DateTime @db.Date
+  km           Float    @default(0)
+  segLigada    Int      @default(0) @map("seg_ligada")
+  velMax       Int      @default(0) @map("vel_max")
+  partidas     Int      @default(0)
+  paradas      Int      @default(0)
+  completo     Boolean  @default(false) // dia já terminou quando foi calculado
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+
+  @@id([veiculoId, dia])
+  @@index([dia])
+  @@map("rastreio_dia")
 }

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { contasRM } from "@/lib/rm";
 import { sincronizarRM, type ResultadoSync } from "@/lib/rastreio";
+import { atualizarResumosDiarios } from "@/lib/rastreio-dia";
 
 export interface ContaStatusRM {
   numero: number;
@@ -38,6 +39,8 @@ export async function sincronizarAgoraRM(): Promise<{ ok: true; r: ResultadoSync
   await requireStaff();
   try {
     const r = await sincronizarRM("manual");
+    // km de hoje e dos últimos dias; o que não couber no tempo fica para a próxima vez.
+    await atualizarResumosDiarios(20_000).catch((e) => console.error("RM resumos", e));
     revalidatePath("/", "layout");
     return { ok: true, r };
   } catch (e) {

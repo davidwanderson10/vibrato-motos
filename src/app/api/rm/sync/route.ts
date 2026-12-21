@@ -4,6 +4,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { sincronizarRM } from "@/lib/rastreio";
+import { atualizarResumosDiarios } from "@/lib/rastreio-dia";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +21,9 @@ async function rodar(req: Request) {
   if (!autorizado(req)) return new Response("não autorizado", { status: 401 });
   try {
     const r = await sincronizarRM("cron");
+    const resumos = await atualizarResumosDiarios(35_000);
     return Response.json({
+      resumos,
       ok: r.contas.every((c) => c.ok),
       contas: r.contas.map(({ conta, ok, erro, veiculos, vinculados, semVinculo }) => ({
         conta,

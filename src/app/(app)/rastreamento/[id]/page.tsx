@@ -12,10 +12,12 @@ import { hojeLocal } from "@/lib/cobranca";
 import { contasRM, historicoRotasRM } from "@/lib/rm";
 import { SITUACAO_LABEL, horasDesde, type Situacao } from "@/lib/rastreio";
 import { processarPercurso, duracao, type Parada } from "@/lib/percurso";
+import { periodoDia, salvarResumoDia, somarDias } from "@/lib/rastreio-dia";
 import { MapaPercurso, type ParadaMapa } from "./mapa-percurso";
 import { AtualizarRastreio } from "../atualizar";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const COR: Record<Situacao, string> = {
   rastreando: "#16a34a",
@@ -42,20 +44,6 @@ function ha(d: Date | null): string {
   if (h < 1) return `há ${Math.max(1, Math.round(h * 60))} min`;
   if (h < 48) return `há ${Math.round(h)}h`;
   return `há ${Math.round(h / 24)} dias`;
-}
-
-function somarDias(iso: string, dias: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Período do dia escolhido, em Fortaleza, até agora se for hoje. */
-function periodo(dia: string) {
-  const inicio = new Date(`${dia}T00:00:00-03:00`);
-  const fimDia = new Date(`${dia}T23:59:59-03:00`);
-  const agora = new Date();
-  return { inicio, fim: fimDia > agora ? agora : fimDia };
 }
 
 /** Reduz o trajeto para no máximo `max` pontos (mantém o primeiro e o último). */
@@ -111,14 +99,13 @@ export default async function RastreioMotoPage({
   // Percurso do dia, direto da RM.
   let erro: string | null = null;
   let percurso: ReturnType<typeof processarPercurso> | null = null;
-  let kmRM: number | null = null;
   if (r && conta) {
-    const { inicio, fim } = periodo(dia);
+    const { inicio, fim, completo } = periodoDia(dia);
     try {
       const h = await historicoRotasRM(conta, r.rmVeiculoId, inicio, fim, "completo");
       percurso = processarPercurso(h.historico);
-      const d = Number(h.resumo?.distancia_km);
-      kmRM = Number.isFinite(d) ? d : null;
+      // Aproveita para guardar o resumo do dia (alimenta as colunas Hoje / 7 dias).
+      await salvarResumoDia(v.id, dia, percurso.resumo, completo).catch(() => {});
     } catch (e) {
       erro = e instanceof Error ? e.message : String(e);
     }
@@ -139,7 +126,7 @@ export default async function RastreioMotoPage({
       ? { lat: r.lat, lon: r.lon, cor: COR[sit], texto: `Agora: ${SITUACAO_LABEL[sit]}${r.endereco ? ` · ${r.endereco}` : ""}` }
       : null;
   const res = percurso?.resumo;
-  const km = kmRM ?? res?.km ?? null;
+  const km = res?.km ?? null;
 
   return (
     <>

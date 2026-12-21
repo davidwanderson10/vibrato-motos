@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
 import { veiculoStatusLabel, veiculoStatusTone } from "@/lib/enums";
-import { hojeLocal } from "@/lib/cobranca";
+import { DIAS_RESUMO, dataDia, diaDeData, diaLocal, somarDias } from "@/lib/rastreio-dia";
 import { contasRM } from "@/lib/rm";
 import { SITUACAO_LABEL, horasDesde, type Situacao } from "@/lib/rastreio";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { MapaFrota, type PontoMapa } from "./mapa";
 import { AtualizarRastreio } from "./atualizar";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 type Filtro = "todas" | "andando" | Situacao | "sem_vinculo";
 
@@ -47,21 +48,21 @@ function ha(d: Date | null): string {
 const km = (n: number | null | undefined, casas = 0) =>
   n == null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: casas })} km`;
 
-/** km rodados desde `inicio` (diferença do odômetro nas leituras guardadas), por moto. */
-async function kmDesde(ids: string[], inicio: Date): Promise<Map<string, number>> {
-  if (!ids.length) return new Map();
-  const g = await prisma.rastreioSnapshot.groupBy({
-    by: ["veiculoId"],
-    where: { veiculoId: { in: ids }, criadoEm: { gte: inicio }, odometroKm: { not: null } },
-    _min: { odometroKm: true },
-    _max: { odometroKm: true },
+/** km de hoje e dos últimos 7 dias (hoje incluído), pelos resumos diários da RM. */
+async function kmPorMoto(ids: string[]) {
+  const hoje = diaLocal();
+  const hojeMap = new Map<string, number>();
+  const seteMap = new Map<string, number>();
+  if (!ids.length) return { hojeMap, seteMap };
+  const linhas = await prisma.rastreioDia.findMany({
+    where: { veiculoId: { in: ids }, dia: { gte: dataDia(somarDias(hoje, -(DIAS_RESUMO - 1))) } },
+    select: { veiculoId: true, dia: true, km: true },
   });
-  return new Map(g.map((x) => [x.veiculoId, (x._max.odometroKm ?? 0) - (x._min.odometroKm ?? 0)]));
-}
-
-/** Começo de hoje (Fortaleza) e de 7 dias atrás. */
-function inicios() {
-  return { hoje: new Date(`${hojeLocal()}T00:00:00-03:00`), seteDias: new Date(Date.now() - 7 * 864e5) };
+  for (const l of linhas) {
+    seteMap.set(l.veiculoId, (seteMap.get(l.veiculoId) ?? 0) + l.km);
+    if (diaDeData(l.dia) === hoje) hojeMap.set(l.veiculoId, l.km);
+  }
+  return { hojeMap, seteMap };
 }
 
 export default async function RastreamentoPage({
@@ -95,8 +96,7 @@ export default async function RastreamentoPage({
   });
 
   const ids = veiculos.map((v) => v.id);
-  const { hoje, seteDias } = inicios();
-  const [kmHoje, km7] = await Promise.all([kmDesde(ids, hoje), kmDesde(ids, seteDias)]);
+  const { hojeMap: kmHoje, seteMap: km7 } = await kmPorMoto(ids);
   const ultimaSync = veiculos.reduce<Date | null>(
     (a, v) => (v.rastreio && (!a || v.rastreio.sincronizadoEm > a) ? v.rastreio.sincronizadoEm : a),
     null,

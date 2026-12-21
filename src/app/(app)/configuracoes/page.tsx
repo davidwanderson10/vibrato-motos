@@ -17,6 +17,8 @@ import { statusRM } from "./rm-actions";
 import { interConfigurado, interFaltando, interAmbiente } from "@/lib/inter";
 import { MARCADORES } from "@/lib/contratos";
 
+export const maxDuration = 60;
+
 export default async function ConfiguracoesPage() {
   const usuario = await requireUser();
   const investidor = isInvestidor(usuario);

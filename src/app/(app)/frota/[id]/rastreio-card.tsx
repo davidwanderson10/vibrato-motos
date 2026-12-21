@@ -1,12 +1,13 @@
-import Link from "next/link";
 // Card de rastreamento (RM) na página da moto. Componente de servidor.
 
+import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SITUACAO_LABEL, horasDesde, type Situacao } from "@/lib/rastreio";
 import { contasRM } from "@/lib/rm";
+import { dataDia, diaDeData, diaLocal, somarDias } from "@/lib/rastreio-dia";
 
 const TOM: Record<Situacao, "success" | "warning" | "danger" | "neutral"> = {
   rastreando: "success",
@@ -36,22 +37,21 @@ function Linha({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /**
- * km rodados no período, pela diferença do odômetro nas leituras guardadas. Se o
- * histórico ainda não cobre o período todo, diz desde quando conta.
+ * km rodados nos últimos `dias` dias (hoje incluído), somando os resumos diários da RM.
+ * Se ainda não há resumo de todos os dias, diz desde quando conta.
  */
 async function kmPeriodo(veiculoId: string, dias: number): Promise<string | null> {
-  const inicio = new Date(Date.now() - dias * 864e5);
-  const r = await prisma.rastreioSnapshot.aggregate({
-    where: { veiculoId, criadoEm: { gte: inicio }, odometroKm: { not: null } },
-    _min: { odometroKm: true, criadoEm: true },
-    _max: { odometroKm: true },
-    _count: true,
+  const primeiro = somarDias(diaLocal(), -(dias - 1));
+  const linhas = await prisma.rastreioDia.findMany({
+    where: { veiculoId, dia: { gte: dataDia(primeiro) } },
+    select: { dia: true, km: true },
+    orderBy: { dia: "asc" },
   });
-  if (r._count < 2 || r._min.odometroKm == null || r._max.odometroKm == null || !r._min.criadoEm) return null;
-  const km = `${(r._max.odometroKm - r._min.odometroKm).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
-  const incompleto = r._min.criadoEm.getTime() - inicio.getTime() > 864e5;
-  const desde = r._min.criadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit" });
-  return incompleto ? `${km} (desde ${desde})` : km;
+  if (!linhas.length) return null;
+  const total = linhas.reduce((a, l) => a + l.km, 0);
+  const km = `${total.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
+  const desde = diaDeData(linhas[0].dia);
+  return desde > primeiro ? `${km} (desde ${desde.slice(8, 10)}/${desde.slice(5, 7)})` : km;
 }
 
 export async function RastreioCard({ veiculoId, completo }: { veiculoId: string; completo: boolean }) {
