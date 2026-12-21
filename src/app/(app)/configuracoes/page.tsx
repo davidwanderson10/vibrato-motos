@@ -12,6 +12,8 @@ import {
 } from "./forms";
 import { ModelosContrato } from "./modelos-contrato";
 import { InterCard } from "./inter-card";
+import { RmCard } from "./rm-card";
+import { statusRM } from "./rm-actions";
 import { interConfigurado, interFaltando, interAmbiente } from "@/lib/inter";
 import { MARCADORES } from "@/lib/contratos";
 
@@ -74,6 +76,11 @@ export default async function ConfiguracoesPage() {
             <InterCard
               inicial={{ configurado: interConfigurado(), faltando: interFaltando(), ambiente: interAmbiente() }}
             />
+          </div>
+        )}
+        {!investidor && (
+          <div className="lg:col-span-2">
+            <RmCard inicial={await statusRM()} />
           </div>
         )}
         {!investidor && (

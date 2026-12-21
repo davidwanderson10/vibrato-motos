@@ -5,13 +5,14 @@ import { chaveDia, datasVencimento, type Frequencia } from "@/lib/pagamentos";
 import { hojeLocal, diasEntre } from "@/lib/cobranca";
 import { categoriaLabel } from "@/lib/enums";
 import { vencimentosEmAberto, DIAS_AVISO, type Vencimento } from "@/lib/vencimentos";
+import { alertasRastreio, type AlertaRastreio } from "@/lib/rastreio";
 import {
   buscarAtrasados,
   dadosCobranca,
   pendenciasPorLocacao,
 } from "@/app/(app)/checklist/cobranca";
 
-// Alertas do sininho do topo: pendências financeiras + licenciamento/IPVA.
+// Alertas do sininho do topo: rastreamento + pendências financeiras + licenciamento/IPVA.
 
 export interface AlertaFinanceiro {
   id: string;
@@ -26,6 +27,7 @@ export interface AlertaFinanceiro {
 export interface Alertas {
   documentos: Vencimento[];
   financeiro: AlertaFinanceiro[];
+  rastreio: AlertaRastreio[];
 }
 
 const JANELA_ATRASO = 45; // mesmo recorte do "Em atraso" do Checklist
@@ -37,7 +39,7 @@ export async function buscarAlertas(locadoraId: string): Promise<Alertas> {
   const limite = addDays(hoje, DIAS_AVISO);
   const limiteFim = new Date(limite.getFullYear(), limite.getMonth(), limite.getDate(), 23, 59, 59);
 
-  const [documentos, cobranca, pendencias, despesas, transacoes] = await Promise.all([
+  const [documentos, cobranca, pendencias, despesas, transacoes, rastreio] = await Promise.all([
     vencimentosEmAberto(locadoraId),
     dadosCobranca(locadoraId, ""),
     pendenciasPorLocacao(locadoraId),
@@ -57,6 +59,11 @@ export async function buscarAlertas(locadoraId: string): Promise<Alertas> {
       include: { veiculo: { select: { placa: true } } },
       orderBy: { dataVencimento: "asc" },
       take: 50,
+    }),
+    // Se a RM falhar, o resto do sininho continua funcionando.
+    alertasRastreio(locadoraId).catch((e) => {
+      console.error("alertas de rastreio", e);
+      return [];
     }),
   ]);
 
@@ -124,5 +131,5 @@ export async function buscarAlertas(locadoraId: string): Promise<Alertas> {
   }
 
   financeiro.sort((a, b) => (a.dia ?? "").localeCompare(b.dia ?? ""));
-  return { documentos, financeiro };
+  return { documentos, financeiro, rastreio };
 }

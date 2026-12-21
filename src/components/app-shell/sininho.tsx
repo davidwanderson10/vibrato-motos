@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, MapPinOff } from "lucide-react";
 import { cn, formatBRL } from "@/lib/utils";
 import { MarcarPago, titulo, type ItemPagavel } from "@/app/(app)/vencimentos/marcar-pago";
 
@@ -18,6 +18,14 @@ export interface AlertaFin {
   valor: number;
   dia: string | null;
   dias: number | null;
+  href: string;
+}
+
+export interface AlertaRastreio {
+  id: string;
+  titulo: string;
+  detalhe: string;
+  critico: boolean;
   href: string;
 }
 
@@ -37,15 +45,17 @@ function Prazo({ dias }: { dias: number | null }) {
 export function Sininho({
   documentos,
   financeiro,
+  rastreio,
   escuro,
 }: {
   documentos: AlertaDoc[];
   financeiro: AlertaFin[];
+  rastreio: AlertaRastreio[];
   escuro?: boolean; // ícone claro, para a barra escura do celular
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const total = documentos.length + financeiro.length;
+  const total = documentos.length + financeiro.length + rastreio.length;
 
   useEffect(() => {
     if (!open) return;
@@ -87,6 +97,30 @@ export function Sininho({
         <div className="fixed inset-x-2 top-14 z-40 max-h-[75vh] md:absolute md:inset-x-auto md:right-0 md:top-11 md:w-[26rem] overflow-y-auto rounded-xl border border-border bg-surface text-foreground shadow-xl">
           {total === 0 && <p className="px-4 py-6 text-center text-sm text-muted">Nada pendente por aqui.</p>}
 
+          {rastreio.length > 0 && (
+            <section>
+              <h3 className="sticky top-0 border-b border-border bg-background px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                Rastreamento ({rastreio.length})
+              </h3>
+              <ul className="divide-y divide-border">
+                {rastreio.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={r.href}
+                      onClick={() => setOpen(false)}
+                      className="flex items-start gap-2 px-4 py-2.5 hover:bg-background"
+                    >
+                      <MapPinOff className={cn("mt-0.5 h-4 w-4 shrink-0", r.critico ? "text-danger" : "text-amber-600")} />
+                      <div className="min-w-0">
+                        <p className={cn("text-sm font-medium", r.critico && "text-danger")}>{r.titulo}</p>
+                        <p className="text-xs text-muted">{r.detalhe}</p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {documentos.length > 0 && (
             <section>
               <h3 className="sticky top-0 border-b border-border bg-background px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">

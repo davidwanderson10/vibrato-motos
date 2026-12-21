@@ -1,3 +1,4 @@
+import { SITUACAO_LABEL, type Situacao } from "@/lib/rastreio";
 import { agoraLocal } from "@/lib/cobranca";
 import Link from "next/link";
 import { List, LayoutGrid } from "lucide-react";
@@ -35,6 +36,15 @@ import { ExcelButton } from "@/components/ui/excel-button";
 import { ViewButton, type ViewRow } from "@/components/ui/view-button";
 
 type SP = { tipo?: string; status?: string; q?: string; view?: string };
+
+// Bolinha da situação do rastreador (RM) ao lado da placa.
+function PontoRastreio({ r }: { r: { situacao: string; posicaoEm: Date | null } | null }) {
+  if (!r) return null;
+  const cor =
+    r.situacao === "rastreando" ? "bg-success" : r.situacao === "gps_ruim" ? "bg-amber-500" : r.situacao === "sem_posicao" ? "bg-danger" : "bg-gray-300";
+  const label = SITUACAO_LABEL[r.situacao as Situacao] ?? r.situacao;
+  return <span title={`Rastreador: ${label}`} aria-label={`Rastreador: ${label}`} className={`ml-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle ${cor}`} />;
+}
 
 export default async function FrotaPage({
   searchParams,
@@ -76,7 +86,10 @@ export default async function FrotaPage({
   const veiculos = await prisma.veiculo.findMany({
     where,
     orderBy: [{ status: "asc" }, { placa: "asc" }],
-    include: { modelosContrato: { select: { id: true } } },
+    include: {
+      modelosContrato: { select: { id: true } },
+      rastreio: { select: { situacao: true, posicaoEm: true } },
+    },
   });
   const modelosContrato = await prisma.modeloContrato.findMany({
     where: { locadoraId: usuario.locadoraId },
@@ -152,6 +165,7 @@ export default async function FrotaPage({
   });
   const custoMes = Number(custoMesAgg._sum.valor ?? 0);
 
+  const rastreioPorId = new Map(veiculos.map((v) => [v.id, v.rastreio]));
   const dtos: VeiculoDTO[] = veiculos.map((v) => ({
     id: v.id,
     tipo: v.tipo,
@@ -283,6 +297,7 @@ export default async function FrotaPage({
                   >
                     {v.placa}
                   </Link>
+                  <PontoRastreio r={rastreioPorId.get(v.id) ?? null} />
                   <p className="text-sm text-muted">
                     {tipoVeiculoLabel[v.tipo]}
                     {v.ano ? ` · ${v.ano}` : ""}
@@ -351,6 +366,7 @@ export default async function FrotaPage({
                   >
                     {v.placa}
                   </Link>
+                  <PontoRastreio r={rastreioPorId.get(v.id) ?? null} />
                 </Td>
                 <Td>{tipoVeiculoLabel[v.tipo]}</Td>
                 <Td>

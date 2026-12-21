@@ -65,8 +65,8 @@ enum FrequenciaPagamento {
 
 // Como o valor de uma despesa recorrente é definido.
 enum TipoValorDespesa {
-  fixo        // valor em R$ fixo
-  percentual  // % do faturamento (aluguéis) de cada moto no mês
+  fixo // valor em R$ fixo
+  percentual // % do faturamento (aluguéis) de cada moto no mês
 }
 
 enum LocacaoStatus {
@@ -141,7 +141,7 @@ enum CategoriaTransacao {
 // ===================== Modelos =====================
 
 model Locadora {
-  id         String   @id @default(cuid())
+  id          String   @id @default(cuid())
   nome        String
   cnpj        String?
   responsavel String?
@@ -157,21 +157,21 @@ model Locadora {
   pixCidade   String   @default("Fortaleza") @map("pix_cidade")
   criadoEm    DateTime @default(now()) @map("criado_em")
 
-  usuarios       Usuario[]
-  veiculos       Veiculo[]
-  clientes       Cliente[]
-  locacoes       Locacao[]
-  transacoes     Transacao[]
-  contasBancarias ContaBancaria[]
-  manutencoes    Manutencao[]
-  documentos     Documento[]
-  fotosModelo    FotoModelo[]
-  despesasRecorrentes DespesaRecorrente[]
-  modelosContrato ModeloContrato[]
-  contratosGerados ContratoGerado[]
-  cobrancasPix   CobrancaPix[]
+  usuarios                 Usuario[]
+  veiculos                 Veiculo[]
+  clientes                 Cliente[]
+  locacoes                 Locacao[]
+  transacoes               Transacao[]
+  contasBancarias          ContaBancaria[]
+  manutencoes              Manutencao[]
+  documentos               Documento[]
+  fotosModelo              FotoModelo[]
+  despesasRecorrentes      DespesaRecorrente[]
+  modelosContrato          ModeloContrato[]
+  contratosGerados         ContratoGerado[]
+  cobrancasPix             CobrancaPix[]
   vencimentosLicenciamento VencimentoLicenciamento[]
-  parcelasIpva   ParcelaIpva[]
+  parcelasIpva             ParcelaIpva[]
 
   @@map("locadora")
 }
@@ -204,8 +204,8 @@ model ContaBancaria {
   conta      String?
   tipo       String?
 
-  locadora   Locadora    @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  transacoes Transacao[]
+  locadora            Locadora            @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  transacoes          Transacao[]
   despesasRecorrentes DespesaRecorrente[]
 
   @@index([locadoraId])
@@ -240,18 +240,23 @@ model Veiculo {
   // Conta de destino do aluguel quando não é a da locadora (ex.: moto de investidor).
   pixChave      String?       @map("pix_chave")
   pixTitular    String?       @map("pix_titular")
+  // Vínculo com o rastreador na RM (preenchido pela sincronização, pela placa).
+  rmConta       Int?          @map("rm_conta") // 1, 2... = par RM_USUARIO_n/RM_SENHA_n
+  rmVeiculoId   Int?          @map("rm_veiculo_id")
   criadoEm      DateTime      @default(now()) @map("criado_em")
 
-  locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  investidor Usuario?           @relation("Investidor", fields: [investidorId], references: [id], onDelete: SetNull)
-  locacoes    Locacao[]
-  transacoes  Transacao[]
-  documentos  DocumentoVeiculo[]
-  documentosGerais Documento[]
-  modelosContrato ModeloContrato[] @relation("ModelosDaMoto") // contratos que esta moto pode usar
-  manutencoes Manutencao[]
+  locadora            Locadora             @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  investidor          Usuario?             @relation("Investidor", fields: [investidorId], references: [id], onDelete: SetNull)
+  locacoes            Locacao[]
+  transacoes          Transacao[]
+  documentos          DocumentoVeiculo[]
+  documentosGerais    Documento[]
+  modelosContrato     ModeloContrato[]     @relation("ModelosDaMoto") // contratos que esta moto pode usar
+  manutencoes         Manutencao[]
   despesasRecorrentes DespesaRecorrente[]
   pagamentosDocumento PagamentoDocumento[]
+  rastreio            RastreioStatus?
+  rastreioSnapshots   RastreioSnapshot[]
 
   @@unique([locadoraId, placa])
   @@index([locadoraId])
@@ -261,12 +266,12 @@ model Veiculo {
 }
 
 model DocumentoVeiculo {
-  id        String   @id @default(cuid())
-  veiculoId String   @map("veiculo_id")
-  nome      String
-  chave     String
-  compartilhado Boolean @default(false) // visível no portal do locatário
-  criadoEm  DateTime @default(now()) @map("criado_em")
+  id            String   @id @default(cuid())
+  veiculoId     String   @map("veiculo_id")
+  nome          String
+  chave         String
+  compartilhado Boolean  @default(false) // visível no portal do locatário
+  criadoEm      DateTime @default(now()) @map("criado_em")
 
   veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
 
@@ -315,19 +320,19 @@ model DocumentoManutencao {
 // Repositório central de documentos, com vínculo opcional a moto e/ou locação.
 // Usado pela página /documentos e pelos anexos da locação.
 model Documento {
-  id         String   @id @default(cuid())
-  locadoraId String   @map("locadora_id")
-  veiculoId  String?  @map("veiculo_id")
-  locacaoId  String?  @map("locacao_id")
-  nome       String
-  chave      String // chave (key) do objeto no bucket S3
-  descricao  String?
-  compartilhado Boolean @default(false) // visível no portal do locatário
-  criadoEm   DateTime @default(now()) @map("criado_em")
+  id            String   @id @default(cuid())
+  locadoraId    String   @map("locadora_id")
+  veiculoId     String?  @map("veiculo_id")
+  locacaoId     String?  @map("locacao_id")
+  nome          String
+  chave         String // chave (key) do objeto no bucket S3
+  descricao     String?
+  compartilhado Boolean  @default(false) // visível no portal do locatário
+  criadoEm      DateTime @default(now()) @map("criado_em")
 
-  locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  veiculo  Veiculo? @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
-  locacao  Locacao? @relation(fields: [locacaoId], references: [id], onDelete: SetNull)
+  locadora  Locadora         @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  veiculo   Veiculo?         @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
+  locacao   Locacao?         @relation(fields: [locacaoId], references: [id], onDelete: SetNull)
   contratos ContratoGerado[]
 
   @@index([locadoraId])
@@ -337,40 +342,40 @@ model Documento {
 }
 
 model Cliente {
-  id             String        @id @default(cuid())
-  locadoraId     String        @map("locadora_id")
-  nome           String
-  cpf            String?
-  rg             String?
-  email          String?
-  telefone       String?
-  endereco       String? // legado (linha única) — mantido por compatibilidade
-  cep            String?
-  logradouro     String?
-  numero         String?
-  complemento    String?
-  bairro         String?
-  cidade         String?
-  estado         String? // UF
-  nacionalidade  String?
-  estadoCivil    String?       @map("estado_civil")
-  profissao      String?
-  cnhNumero      String?       @map("cnh_numero")
-  cnhValidade    DateTime?     @map("cnh_validade")
-  dataNascimento DateTime?     @map("data_nascimento")
-  ref1Nome       String?       @map("ref1_nome")
-  ref1Telefone   String?       @map("ref1_telefone")
-  ref2Nome       String?       @map("ref2_nome")
-  ref2Telefone   String?       @map("ref2_telefone")
-  status         ClienteStatus @default(ativo)
+  id                 String        @id @default(cuid())
+  locadoraId         String        @map("locadora_id")
+  nome               String
+  cpf                String?
+  rg                 String?
+  email              String?
+  telefone           String?
+  endereco           String? // legado (linha única) — mantido por compatibilidade
+  cep                String?
+  logradouro         String?
+  numero             String?
+  complemento        String?
+  bairro             String?
+  cidade             String?
+  estado             String? // UF
+  nacionalidade      String?
+  estadoCivil        String?       @map("estado_civil")
+  profissao          String?
+  cnhNumero          String?       @map("cnh_numero")
+  cnhValidade        DateTime?     @map("cnh_validade")
+  dataNascimento     DateTime?     @map("data_nascimento")
+  ref1Nome           String?       @map("ref1_nome")
+  ref1Telefone       String?       @map("ref1_telefone")
+  ref2Nome           String?       @map("ref2_nome")
+  ref2Telefone       String?       @map("ref2_telefone")
+  status             ClienteStatus @default(ativo)
   // Portal do locatário (login = CPF; senha inicial = CPF, troca obrigatória)
-  portalSenhaHash     String?   @map("portal_senha_hash")
-  portalTrocarSenha   Boolean   @default(true) @map("portal_trocar_senha")
-  portalAceiteEm      DateTime? @map("portal_aceite_em")
-  portalUltimoAcesso  DateTime? @map("portal_ultimo_acesso")
-  portalFalhas        Int       @default(0) @map("portal_falhas")
-  portalBloqueadoAte  DateTime? @map("portal_bloqueado_ate")
-  criadoEm       DateTime      @default(now()) @map("criado_em")
+  portalSenhaHash    String?       @map("portal_senha_hash")
+  portalTrocarSenha  Boolean       @default(true) @map("portal_trocar_senha")
+  portalAceiteEm     DateTime?     @map("portal_aceite_em")
+  portalUltimoAcesso DateTime?     @map("portal_ultimo_acesso")
+  portalFalhas       Int           @default(0) @map("portal_falhas")
+  portalBloqueadoAte DateTime?     @map("portal_bloqueado_ate")
+  criadoEm           DateTime      @default(now()) @map("criado_em")
 
   locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
   locacoes   Locacao[]
@@ -382,12 +387,12 @@ model Cliente {
 }
 
 model DocumentoCliente {
-  id        String   @id @default(cuid())
-  clienteId String   @map("cliente_id")
-  nome      String
-  chave     String // chave (key) do objeto no bucket S3
-  compartilhado Boolean @default(false) // visível no portal do locatário
-  criadoEm  DateTime @default(now()) @map("criado_em")
+  id            String   @id @default(cuid())
+  clienteId     String   @map("cliente_id")
+  nome          String
+  chave         String // chave (key) do objeto no bucket S3
+  compartilhado Boolean  @default(false) // visível no portal do locatário
+  criadoEm      DateTime @default(now()) @map("criado_em")
 
   cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
 
@@ -396,75 +401,75 @@ model DocumentoCliente {
 }
 
 model Locacao {
-  id                 String              @id @default(cuid())
-  locadoraId         String              @map("locadora_id")
-  veiculoId          String              @map("veiculo_id")
-  clienteId          String              @map("cliente_id")
-  atendenteId        String?             @map("atendente_id")
-  valorCaucao        Decimal?            @map("valor_caucao") @db.Decimal(12, 2)
-  valorAluguel       Decimal             @map("valor_aluguel") @db.Decimal(12, 2)
-  multaAtraso        Decimal?            @map("multa_atraso") @db.Decimal(12, 2)
-  jurosMes           Decimal?            @map("juros_mes") @db.Decimal(6, 3)
-  dataInicio         DateTime            @map("data_inicio")
-  dataProximoPagamento DateTime?         @map("data_proximo_pagamento")
-  tempoMinimoDias    Int?                @map("tempo_minimo_dias")
-  frequenciaPagamento FrequenciaPagamento @default(mensal) @map("frequencia_pagamento")
-  localRetirada      String?             @map("local_retirada")
-  localDevolucao     String?             @map("local_devolucao")
-  kmEntrega          Int?                @map("km_entrega")
-  nivelCombustivel   String?             @map("nivel_combustivel")
-  franquiaKmDiaria   Int?                @map("franquia_km_diaria")
-  raioCirculacao     String?             @map("raio_circulacao")
-  seguroTerceiros    Boolean             @default(false) @map("seguro_terceiros")
-  promessaCompra     Boolean             @default(false) @map("promessa_compra")
-  caucaoPendente     Boolean             @default(false) @map("caucao_pendente")
-  caucaoParcelada    Boolean             @default(false) @map("caucao_parcelada")
-  modeloContratoId   String?             @map("modelo_contrato_id") // contrato escolhido na criação
-  status             LocacaoStatus       @default(ativa)
-  dataEncerramento   DateTime?           @map("data_encerramento")
-  criadoEm           DateTime            @default(now()) @map("criado_em")
+  id                   String              @id @default(cuid())
+  locadoraId           String              @map("locadora_id")
+  veiculoId            String              @map("veiculo_id")
+  clienteId            String              @map("cliente_id")
+  atendenteId          String?             @map("atendente_id")
+  valorCaucao          Decimal?            @map("valor_caucao") @db.Decimal(12, 2)
+  valorAluguel         Decimal             @map("valor_aluguel") @db.Decimal(12, 2)
+  multaAtraso          Decimal?            @map("multa_atraso") @db.Decimal(12, 2)
+  jurosMes             Decimal?            @map("juros_mes") @db.Decimal(6, 3)
+  dataInicio           DateTime            @map("data_inicio")
+  dataProximoPagamento DateTime?           @map("data_proximo_pagamento")
+  tempoMinimoDias      Int?                @map("tempo_minimo_dias")
+  frequenciaPagamento  FrequenciaPagamento @default(mensal) @map("frequencia_pagamento")
+  localRetirada        String?             @map("local_retirada")
+  localDevolucao       String?             @map("local_devolucao")
+  kmEntrega            Int?                @map("km_entrega")
+  nivelCombustivel     String?             @map("nivel_combustivel")
+  franquiaKmDiaria     Int?                @map("franquia_km_diaria")
+  raioCirculacao       String?             @map("raio_circulacao")
+  seguroTerceiros      Boolean             @default(false) @map("seguro_terceiros")
+  promessaCompra       Boolean             @default(false) @map("promessa_compra")
+  caucaoPendente       Boolean             @default(false) @map("caucao_pendente")
+  caucaoParcelada      Boolean             @default(false) @map("caucao_parcelada")
+  modeloContratoId     String?             @map("modelo_contrato_id") // contrato escolhido na criação
+  status               LocacaoStatus       @default(ativa)
+  dataEncerramento     DateTime?           @map("data_encerramento")
+  criadoEm             DateTime            @default(now()) @map("criado_em")
 
-  locadora   Locadora    @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  veiculo    Veiculo     @relation(fields: [veiculoId], references: [id])
-  cliente    Cliente     @relation(fields: [clienteId], references: [id])
-  atendente  Usuario?    @relation("AtendenteLocacao", fields: [atendenteId], references: [id])
-  modeloContrato ModeloContrato? @relation("ModeloDaLocacao", fields: [modeloContratoId], references: [id], onDelete: SetNull)
-  transacoes Transacao[]
-  documentos Documento[]
-  contratos  ContratoGerado[]
+  locadora       Locadora         @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  veiculo        Veiculo          @relation(fields: [veiculoId], references: [id])
+  cliente        Cliente          @relation(fields: [clienteId], references: [id])
+  atendente      Usuario?         @relation("AtendenteLocacao", fields: [atendenteId], references: [id])
+  modeloContrato ModeloContrato?  @relation("ModeloDaLocacao", fields: [modeloContratoId], references: [id], onDelete: SetNull)
+  transacoes     Transacao[]
+  documentos     Documento[]
+  contratos      ContratoGerado[]
+  cobrancasPix   CobrancaPix[]
 
   @@index([locadoraId])
   @@index([status])
   @@index([veiculoId])
   @@index([clienteId])
   @@map("locacao")
-  cobrancasPix CobrancaPix[]
 }
 
 model Transacao {
-  id              String             @id @default(cuid())
-  locadoraId      String             @map("locadora_id")
-  locacaoId       String?            @map("locacao_id")
-  veiculoId       String?            @map("veiculo_id")
-  contaBancariaId String?            @map("conta_bancaria_id")
-  despesaRecorrenteId String?        @map("despesa_recorrente_id")
-  tipo            TipoTransacao
-  categoria       CategoriaTransacao
-  valor           Decimal            @db.Decimal(12, 2)
-  dataVencimento  DateTime?          @map("data_vencimento")
-  dataPagamento   DateTime?          @map("data_pagamento")
-  status          StatusTransacao    @default(pendente)
-  formaPagamento  FormaPagamento?    @map("forma_pagamento")
-  comprovanteUrl  String?            @map("comprovante_url")
-  observacao      String?
-  criadoEm        DateTime           @default(now()) @map("criado_em")
+  id                  String             @id @default(cuid())
+  locadoraId          String             @map("locadora_id")
+  locacaoId           String?            @map("locacao_id")
+  veiculoId           String?            @map("veiculo_id")
+  contaBancariaId     String?            @map("conta_bancaria_id")
+  despesaRecorrenteId String?            @map("despesa_recorrente_id")
+  tipo                TipoTransacao
+  categoria           CategoriaTransacao
+  valor               Decimal            @db.Decimal(12, 2)
+  dataVencimento      DateTime?          @map("data_vencimento")
+  dataPagamento       DateTime?          @map("data_pagamento")
+  status              StatusTransacao    @default(pendente)
+  formaPagamento      FormaPagamento?    @map("forma_pagamento")
+  comprovanteUrl      String?            @map("comprovante_url")
+  observacao          String?
+  criadoEm            DateTime           @default(now()) @map("criado_em")
 
-  locadora      Locadora       @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  locacao       Locacao?       @relation(fields: [locacaoId], references: [id], onDelete: SetNull)
-  veiculo       Veiculo?       @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
-  contaBancaria ContaBancaria? @relation(fields: [contaBancariaId], references: [id], onDelete: SetNull)
+  locadora          Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  locacao           Locacao?           @relation(fields: [locacaoId], references: [id], onDelete: SetNull)
+  veiculo           Veiculo?           @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
+  contaBancaria     ContaBancaria?     @relation(fields: [contaBancariaId], references: [id], onDelete: SetNull)
   despesaRecorrente DespesaRecorrente? @relation(fields: [despesaRecorrenteId], references: [id], onDelete: SetNull)
-  manutencao    Manutencao?
+  manutencao        Manutencao?
 
   @@index([locadoraId])
   @@index([tipo])
@@ -548,19 +553,19 @@ model ContratoGerado {
 
 // Cobrança Pix com valor fixo gerada no Inter (link de pagamento do locatário).
 model CobrancaPix {
-  id          String    @id @default(cuid())
-  locadoraId  String    @map("locadora_id")
-  locacaoId   String    @map("locacao_id")
-  dia         String? // vencimento do aluguel (aaaa-mm-dd); null = só encargos em aberto
-  txid        String    @unique
-  valor       Decimal   @db.Decimal(12, 2)
-  composicao  Json // aluguel, multa, mora, encargos em aberto (ids) incluídos no valor
-  copiaECola  String    @map("copia_e_cola")
-  status      String    @default("ativa") // ativa | paga | expirada
-  expiraEm    DateTime  @map("expira_em")
-  pagaEm      DateTime? @map("paga_em")
-  endToEndId  String?   @map("end_to_end_id")
-  criadoEm    DateTime  @default(now()) @map("criado_em")
+  id         String    @id @default(cuid())
+  locadoraId String    @map("locadora_id")
+  locacaoId  String    @map("locacao_id")
+  dia        String? // vencimento do aluguel (aaaa-mm-dd); null = só encargos em aberto
+  txid       String    @unique
+  valor      Decimal   @db.Decimal(12, 2)
+  composicao Json // aluguel, multa, mora, encargos em aberto (ids) incluídos no valor
+  copiaECola String    @map("copia_e_cola")
+  status     String    @default("ativa") // ativa | paga | expirada
+  expiraEm   DateTime  @map("expira_em")
+  pagaEm     DateTime? @map("paga_em")
+  endToEndId String?   @map("end_to_end_id")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
 
   locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
   locacao  Locacao  @relation(fields: [locacaoId], references: [id], onDelete: Cascade)
@@ -572,13 +577,13 @@ model CobrancaPix {
 
 // Foto de um modelo de moto (ex.: "Honda CG 160"), usada por todas as motos do modelo.
 model FotoModelo {
-  id         String   @id @default(cuid())
-  locadoraId String   @map("locadora_id")
-  chaveModelo String  @map("chave_modelo") // marca + modelo normalizados
-  marca      String?
-  modelo     String
-  chave      String // objeto no bucket S3
-  criadoEm   DateTime @default(now()) @map("criado_em")
+  id          String   @id @default(cuid())
+  locadoraId  String   @map("locadora_id")
+  chaveModelo String   @map("chave_modelo") // marca + modelo normalizados
+  marca       String?
+  modelo      String
+  chave       String // objeto no bucket S3
+  criadoEm    DateTime @default(now()) @map("criado_em")
 
   locadora Locadora @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
 
@@ -634,4 +639,69 @@ model PagamentoDocumento {
 
   @@unique([veiculoId, tipo, ano, parcela])
   @@map("pagamento_documento")
+}
+
+// ---------------------------------------------------------------------------
+// Rastreamento (RM / Rastrosystem, API v3)
+// ---------------------------------------------------------------------------
+
+// Situação atual de cada moto, atualizada a cada sincronização.
+model RastreioStatus {
+  veiculoId      String    @id @map("veiculo_id")
+  locadoraId     String    @map("locadora_id")
+  rmConta        Int       @map("rm_conta")
+  rmVeiculoId    Int       @map("rm_veiculo_id")
+  imei           String?
+  situacao       String // rastreando | sem_posicao | gps_ruim | sem_rastreador
+  posicaoEm      DateTime? @map("posicao_em") // horário da última posição informada pelo aparelho
+  lat            Float?
+  lon            Float?
+  endereco       String?
+  velocidade     Float?
+  ignicao        Boolean?
+  gpsValido      Boolean?  @map("gps_valido")
+  odometroKm     Float?    @map("odometro_km")
+  bruto          Json? // resposta original da RM (para conferência)
+  sincronizadoEm DateTime  @default(now()) @map("sincronizado_em")
+
+  veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+
+  @@index([locadoraId])
+  @@map("rastreio_status")
+}
+
+// Histórico próprio: uma leitura por moto a cada sincronização (km por período etc.).
+model RastreioSnapshot {
+  id         BigInt    @id @default(autoincrement())
+  veiculoId  String    @map("veiculo_id")
+  odometroKm Float?    @map("odometro_km")
+  lat        Float?
+  lon        Float?
+  velocidade Float?
+  ignicao    Boolean?
+  situacao   String
+  posicaoEm  DateTime? @map("posicao_em")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  veiculo Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+
+  @@index([veiculoId, criadoEm])
+  @@index([criadoEm])
+  @@map("rastreio_snapshot")
+}
+
+// Registro de cada sincronização por conta da RM (para a tela de Configurações).
+model RastreioExecucao {
+  id         String   @id @default(cuid())
+  rmConta    Int      @map("rm_conta")
+  ok         Boolean
+  erro       String?
+  veiculos   Int      @default(0) // motos que a conta enxerga na RM
+  vinculados Int      @default(0) // casadas com a frota
+  semVinculo String[] @map("sem_vinculo") // placas da RM sem moto na frota
+  origem     String // cron | manual
+  criadoEm   DateTime @default(now()) @map("criado_em")
+
+  @@index([rmConta, criadoEm])
+  @@map("rastreio_execucao")
 }

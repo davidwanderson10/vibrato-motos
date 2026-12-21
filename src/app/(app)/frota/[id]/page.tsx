@@ -24,6 +24,7 @@ import { isInvestidor } from "@/lib/permissoes";
 import { hojeLocal } from "@/lib/cobranca";
 import { vencimentosDasMotos, finalDaPlaca, DIAS_AVISO, type Vencimento } from "@/lib/vencimentos";
 import { MarcarPago } from "../../vencimentos/marcar-pago";
+import { RastreioCard } from "./rastreio-card";
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -163,6 +164,8 @@ export default async function VeiculoDetalhePage({
             kmAtual={veiculo.kmAtual}
             observacoes={veiculo.observacoes}
           />
+
+          <RastreioCard veiculoId={veiculo.id} completo={!isInvestidor(usuario)} />
 
           <Card>
             <CardHeader>
