@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Bell, MapPinOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, MapPinOff, X } from "lucide-react";
+import { dispensarAlertas } from "@/app/(app)/alertas-actions";
 import { cn, formatBRL } from "@/lib/utils";
 import { MarcarPago, titulo, type ItemPagavel } from "@/app/(app)/vencimentos/marcar-pago";
 
 export interface AlertaDoc extends ItemPagavel {
+  chave: string;
   modelo: string | null;
   dias: number;
 }
@@ -42,10 +45,24 @@ function Prazo({ dias }: { dias: number | null }) {
   return <span className={cn("text-xs font-medium", dias <= 0 ? "text-danger" : "text-amber-600")}>{txt}</span>;
 }
 
+function Apagar({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Apagar alerta"
+      aria-label="Apagar alerta"
+      className="shrink-0 rounded-md p-1 text-muted hover:bg-border/60 hover:text-foreground"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  );
+}
+
 export function Sininho({
-  documentos,
-  financeiro,
-  rastreio,
+  documentos: docsTodos,
+  financeiro: finTodos,
+  rastreio: rastTodos,
   escuro,
 }: {
   documentos: AlertaDoc[];
@@ -55,7 +72,25 @@ export function Sininho({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const [, start] = useTransition();
+  // Some na hora; o servidor guarda e, no próximo carregamento, já não manda.
+  const [apagados, setApagados] = useState<Set<string>>(() => new Set());
+  const documentos = docsTodos.filter((d) => !apagados.has(d.chave));
+  const financeiro = finTodos.filter((f) => !apagados.has(f.id));
+  const rastreio = rastTodos.filter((r) => !apagados.has(r.id));
   const total = documentos.length + financeiro.length + rastreio.length;
+
+  const apagar = (chaves: string[]) => {
+    if (chaves.length === 0) return;
+    setApagados((a) => new Set([...a, ...chaves]));
+    start(async () => {
+      await dispensarAlertas(chaves);
+      router.refresh();
+    });
+  };
+  const limparTodos = () =>
+    apagar([...documentos.map((d) => d.chave), ...financeiro.map((f) => f.id), ...rastreio.map((r) => r.id)]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +130,20 @@ export function Sininho({
 
       {open && (
         <div className="fixed inset-x-2 top-14 z-40 max-h-[75vh] md:absolute md:inset-x-auto md:right-0 md:top-11 md:w-[26rem] overflow-y-auto rounded-xl border border-border bg-surface text-foreground shadow-xl">
-          {total === 0 && <p className="px-4 py-6 text-center text-sm text-muted">Nada pendente por aqui.</p>}
+          {total === 0 ? (
+            <p className="px-4 py-6 text-center text-sm text-muted">Nada pendente por aqui.</p>
+          ) : (
+            <div className="flex items-center justify-between border-b border-border px-4 py-2">
+              <span className="text-sm font-semibold">Alertas ({total})</span>
+              <button
+                type="button"
+                onClick={limparTodos}
+                className="rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-background"
+              >
+                Limpar todos
+              </button>
+            </div>
+          )}
 
           {rastreio.length > 0 && (
             <section>
@@ -104,11 +152,11 @@ export function Sininho({
               </h3>
               <ul className="divide-y divide-border">
                 {rastreio.map((r) => (
-                  <li key={r.id}>
+                  <li key={r.id} className="flex items-start gap-1 pr-2 hover:bg-background">
                     <Link
                       href={r.href}
                       onClick={() => setOpen(false)}
-                      className="flex items-start gap-2 px-4 py-2.5 hover:bg-background"
+                      className="flex min-w-0 flex-1 items-start gap-2 py-2.5 pl-4"
                     >
                       <MapPinOff className={cn("mt-0.5 h-4 w-4 shrink-0", r.critico ? "text-danger" : "text-amber-600")} />
                       <div className="min-w-0">
@@ -116,6 +164,9 @@ export function Sininho({
                         <p className="text-xs text-muted">{r.detalhe}</p>
                       </div>
                     </Link>
+                    <div className="pt-2">
+                      <Apagar onClick={() => apagar([r.id])} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -128,7 +179,7 @@ export function Sininho({
               </h3>
               <ul className="divide-y divide-border">
                 {documentos.map((d) => (
-                  <li key={`${d.veiculoId}-${d.tipo}-${d.ano}-${d.parcela}`} className="px-4 py-2.5">
+                  <li key={d.chave} className="py-2.5 pl-4 pr-2">
                     <div className="flex items-start justify-between gap-2">
                       <Link href={`/frota/${d.veiculoId}`} onClick={() => setOpen(false)} className="min-w-0 hover:underline">
                         <p className="text-sm font-medium">
@@ -138,7 +189,10 @@ export function Sininho({
                           {d.modelo ? `${d.modelo} · ` : ""}vencimento {dataBR(d.vencimento)}
                         </p>
                       </Link>
-                      <Prazo dias={d.dias} />
+                      <div className="flex shrink-0 items-start gap-1">
+                        <Prazo dias={d.dias} />
+                        <Apagar onClick={() => apagar([d.chave])} />
+                      </div>
                     </div>
                     <div className="mt-1.5">
                       <MarcarPago item={d} compacto />
@@ -156,11 +210,11 @@ export function Sininho({
               </h3>
               <ul className="divide-y divide-border">
                 {financeiro.map((f) => (
-                  <li key={f.id}>
+                  <li key={f.id} className="flex items-start gap-1 pr-2 hover:bg-background">
                     <Link
                       href={f.href}
                       onClick={() => setOpen(false)}
-                      className="flex items-start justify-between gap-2 px-4 py-2.5 hover:bg-background"
+                      className="flex min-w-0 flex-1 items-start justify-between gap-2 py-2.5 pl-4"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{f.titulo}</p>
@@ -174,6 +228,9 @@ export function Sininho({
                         <Prazo dias={f.dias} />
                       </div>
                     </Link>
+                    <div className="pt-2">
+                      <Apagar onClick={() => apagar([f.id])} />
+                    </div>
                   </li>
                 ))}
               </ul>

@@ -18,7 +18,7 @@ export default async function AppLayout({
   sincronizarSeAtrasado();
 
   // Sininho de alertas: só para a equipe (investidor não vê pendências da locadora).
-  const alertas = isInvestidor(usuario) ? null : await buscarAlertas(usuario.locadoraId);
+  const alertas = isInvestidor(usuario) ? null : await buscarAlertas(usuario.locadoraId, usuario.id);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

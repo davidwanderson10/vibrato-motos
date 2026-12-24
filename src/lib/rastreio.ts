@@ -313,7 +313,7 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
     const h = horasDesde(ultOk?.criadoEm ?? null, agora);
     if (ult && !ult.ok) {
       out.push({
-        id: `rm-erro-${c.numero}`,
+        id: `rm-erro-${c.numero}-${ultOk?.id ?? "nunca"}`,
         titulo: `Rastreamento · ${c.nome} com erro`,
         detalhe: ult.erro ?? "Falha ao consultar a RM",
         critico: true,
@@ -321,7 +321,7 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
       });
     } else if (h === null || h > LIMITES.syncParada) {
       out.push({
-        id: `rm-parada-${c.numero}`,
+        id: `rm-parada-${c.numero}-${ultOk?.id ?? "nunca"}`,
         titulo: `Rastreamento · ${c.nome} sem sincronizar`,
         detalhe: h === null ? "Nenhuma sincronização ainda" : `Última sincronização há ${horasTxt(h)}`,
         critico: false,
@@ -347,7 +347,7 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
       h * 60 <= LIMITES.movimentoRecenteMin
     ) {
       out.push({
-        id: `rm-mov-${v.id}`,
+        id: `rm-mov-${v.id}-${s.posicaoEm?.getTime() ?? 0}`,
         titulo: `Moto andando sem locação · ${v.placa}`,
         detalhe: `${Math.round(s.velocidade ?? 0)} km/h${s.endereco ? ` · ${s.endereco}` : ""}`,
         critico: true,
@@ -357,7 +357,7 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
     if (v.status === "estoque") continue; // estoque parado sem sinal é normal
     if (s.situacao === "sem_posicao") {
       out.push({
-        id: `rm-pos-${v.id}`,
+        id: `rm-pos-${v.id}-${s.posicaoEm?.getTime() ?? "nunca"}`,
         titulo: `Sem posição · ${v.placa}`,
         detalhe: h === null ? "O rastreador nunca enviou posição" : `Última posição há ${horasTxt(h)}`,
         critico: h === null || h > LIMITES.semPosicaoCritico,

@@ -24,15 +24,31 @@ export interface AlertaFinanceiro {
   href: string;
 }
 
+export type AlertaDocumento = Vencimento & { chave: string };
+
 export interface Alertas {
-  documentos: Vencimento[];
+  documentos: AlertaDocumento[];
   financeiro: AlertaFinanceiro[];
   rastreio: AlertaRastreio[];
 }
 
 const JANELA_ATRASO = 45; // mesmo recorte do "Em atraso" do Checklist
 
-export async function buscarAlertas(locadoraId: string): Promise<Alertas> {
+/** Alertas do sininho, sem os que este usuário já apagou. */
+export async function buscarAlertas(locadoraId: string, usuarioId: string): Promise<Alertas> {
+  const [todos, dispensados] = await Promise.all([
+    montarAlertas(locadoraId),
+    prisma.alertaDispensado.findMany({ where: { usuarioId }, select: { chave: true } }),
+  ]);
+  const fora = new Set(dispensados.map((d) => d.chave));
+  return {
+    documentos: todos.documentos.filter((d) => !fora.has(d.chave)),
+    financeiro: todos.financeiro.filter((f) => !fora.has(f.id)),
+    rastreio: todos.rastreio.filter((r) => !fora.has(r.id)),
+  };
+}
+
+async function montarAlertas(locadoraId: string): Promise<Alertas> {
   const hojeTxt = hojeLocal();
   const [y, m, d] = hojeTxt.split("-").map(Number);
   const hoje = new Date(y, m - 1, d);
@@ -131,5 +147,9 @@ export async function buscarAlertas(locadoraId: string): Promise<Alertas> {
   }
 
   financeiro.sort((a, b) => (a.dia ?? "").localeCompare(b.dia ?? ""));
-  return { documentos, financeiro, rastreio };
+  return {
+    documentos: documentos.map((d) => ({ ...d, chave: `doc-${d.veiculoId}-${d.tipo}-${d.ano}-${d.parcela}` })),
+    financeiro,
+    rastreio,
+  };
 }

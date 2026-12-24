@@ -193,11 +193,12 @@ model Usuario {
   acessoPersonalizado Boolean  @default(false) @map("acesso_personalizado")
   criadoEm            DateTime @default(now()) @map("criado_em")
 
-  locadora           Locadora    @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  locacoes           Locacao[]   @relation("AtendenteLocacao")
-  veiculosInvestidor Veiculo[]   @relation("Investidor")
-  investidor         Investidor? @relation("InvestidorUsuario")
-  clientesCriados    Cliente[]   @relation("ClienteCriadoPor")
+  locadora           Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  locacoes           Locacao[]          @relation("AtendenteLocacao")
+  veiculosInvestidor Veiculo[]          @relation("Investidor")
+  investidor         Investidor?        @relation("InvestidorUsuario")
+  clientesCriados    Cliente[]          @relation("ClienteCriadoPor")
+  alertasDispensados AlertaDispensado[]
 
   @@index([locadoraId])
   @@map("usuario")
@@ -766,4 +767,17 @@ model Investidor {
 
   @@index([locadoraId])
   @@map("investidor")
+}
+
+/// Alertas do sininho que o usuário apagou. A chave muda quando a situação muda,
+/// então um alerta novo volta a aparecer.
+model AlertaDispensado {
+  usuarioId String   @map("usuario_id")
+  chave     String
+  criadoEm  DateTime @default(now()) @map("criado_em")
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, chave])
+  @@index([criadoEm])
+  @@map("alerta_dispensado")
 }
