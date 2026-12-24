@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser, requireStaff } from "@/lib/auth";
+import { requireUser, requireConfigEmpresa } from "@/lib/auth";
 import { uploadObject } from "@/lib/storage";
 
 export type CfgState = { ok?: boolean; error?: string } | undefined;
@@ -24,7 +24,7 @@ export async function updateLocadora(
   _prev: CfgState,
   formData: FormData,
 ): Promise<CfgState> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
 
   const parsed = dadosSchema.safeParse({
     nome: formData.get("nome"),
@@ -162,7 +162,7 @@ export async function updateCobranca(
   _prev: CfgState,
   formData: FormData,
 ): Promise<CfgState> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const num = (k: string) => String(formData.get(k) ?? "").replace(",", ".");
   const parsed = cobrancaSchema.safeParse({
     multaAtraso: num("multaAtraso"),

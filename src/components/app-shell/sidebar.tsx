@@ -8,27 +8,24 @@ import { Menu, X, LogOut } from "lucide-react";
 import { navItems } from "./nav";
 import { logoutAction } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
-import { canAccess } from "@/lib/permissoes";
+import type { Screen } from "@/lib/permissoes";
 
 export function Sidebar({
   usuarioNome,
   locadoraNome,
-  cargo,
-  permissoes,
+  telas,
   sino,
 }: {
   usuarioNome: string;
   locadoraNome: string;
-  cargo: string;
-  permissoes: string[];
+  /** Telas que o usuário pode ver (calculado no servidor). */
+  telas: Screen[];
   sino?: React.ReactNode; // sininho de alertas (na barra do celular)
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
-  const itensVisiveis = navItems.filter((item) =>
-    canAccess({ id: "", cargo, permissoes }, item.key),
-  );
+  const itensVisiveis = navItems.filter((item) => telas.includes(item.key));
 
   const nav = (
     <nav className="flex-1 space-y-1 px-3">

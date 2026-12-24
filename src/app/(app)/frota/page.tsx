@@ -5,7 +5,8 @@ import { List, LayoutGrid } from "lucide-react";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
-import { veiculoWhere, isInvestidor } from "@/lib/permissoes";
+import { veiculoWhere, isInvestidor, pode } from "@/lib/permissoes";
+import { opcoesInvestidores } from "@/lib/investidores";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatCard } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +97,15 @@ export default async function FrotaPage({
     select: { id: true, nome: true },
     orderBy: { nome: "asc" },
   });
+  // Cadastro completo da moto: só a equipe (investidor usa a edição limitada na ficha).
+  const podeCriar = !investidor && pode(usuario, "frota", "criar");
+  const podeEditar = !investidor && pode(usuario, "frota", "editar");
+  const podeExcluir = !investidor && pode(usuario, "frota", "excluir");
+  const opcoes = {
+    modelos: modelosContrato,
+    investidores: podeCriar || podeEditar ? await opcoesInvestidores(usuario.locadoraId) : [],
+    podeCriarInvestidor: pode(usuario, "investidores", "criar"),
+  };
 
   // Query string dos filtros atuais para o export.
   const exportQs = new URLSearchParams();
@@ -187,6 +197,7 @@ export default async function FrotaPage({
     vendedor: v.vendedor,
     propria: v.propria,
     proprietario: v.proprietario,
+    donoId: v.donoId,
     crlvNome: v.crlvNome,
     pixChave: v.pixChave,
     pixTitular: v.pixTitular,
@@ -201,7 +212,7 @@ export default async function FrotaPage({
         action={
           <div className="flex gap-2">
             <ExcelButton href={`/api/export/frota?${exportQs.toString()}`} />
-            {!investidor && <NovoVeiculoButton modelos={modelosContrato} />}
+            {podeCriar && <NovoVeiculoButton opcoes={opcoes} />}
           </div>
         }
       />
@@ -332,12 +343,8 @@ export default async function FrotaPage({
 
               <div className="mt-3 flex justify-end gap-1 border-t border-border pt-2">
                 <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
-                {!investidor && (
-                  <>
-                    <EditarVeiculoButton veiculo={v} modelos={modelosContrato} />
-                    <DeleteVeiculoButton id={v.id} placa={v.placa} />
-                  </>
-                )}
+                {podeEditar && <EditarVeiculoButton veiculo={v} opcoes={opcoes} />}
+                {podeExcluir && <DeleteVeiculoButton id={v.id} placa={v.placa} />}
               </div>
             </div>
           ))}
@@ -390,12 +397,8 @@ export default async function FrotaPage({
                 <Td>
                   <div className="flex justify-end gap-1">
                     <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
-                    {!investidor && (
-                      <>
-                        <EditarVeiculoButton veiculo={v} modelos={modelosContrato} />
-                        <DeleteVeiculoButton id={v.id} placa={v.placa} />
-                      </>
-                    )}
+                    {podeEditar && <EditarVeiculoButton veiculo={v} opcoes={opcoes} />}
+                    {podeExcluir && <DeleteVeiculoButton id={v.id} placa={v.placa} />}
                   </div>
                 </Td>
               </Tr>

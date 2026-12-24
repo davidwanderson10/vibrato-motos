@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { isInvestidor, pode, porVeiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatCard } from "@/components/ui/card";
 import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
@@ -64,9 +65,12 @@ export default async function ChecklistPage({
   searchParams: Promise<SP>;
 }) {
   const usuario = await requireScreen("checklist");
+  const investidor = isInvestidor(usuario);
+  const somenteLeitura = !pode(usuario, "checklist", "editar");
   const sp = await searchParams;
   const view = sp.view === "calendario" ? "calendario" : "lista";
-  const aba = sp.aba === "despesas" ? "despesas" : "alugueis";
+  // Despesas fixas são da empresa: investidor só vê os aluguéis das motos dele.
+  const aba = sp.aba === "despesas" && !investidor ? "despesas" : "alugueis";
 
   // Mês selecionado (?mes=YYYY-MM) ou atual.
   const [hy, hm] = hojeLocal().split("-").map(Number);
@@ -91,6 +95,7 @@ export default async function ChecklistPage({
     const locacoes = await prisma.locacao.findMany({
       where: {
         locadoraId: usuario.locadoraId,
+        ...porVeiculoWhere(usuario),
         dataInicio: { lte: fimMes },
         OR: [{ dataEncerramento: null }, { dataEncerramento: { gte: inicioMes } }],
       },
@@ -104,11 +109,24 @@ export default async function ChecklistPage({
     const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
     const cobranca = await dadosCobranca(usuario.locadoraId, `${proto}://${host}`);
     const pendencias = await pendenciasPorLocacao(usuario.locadoraId);
-    const atrasados = await buscarAtrasados(usuario.locadoraId, cobranca, pendencias);
+    const minhas = investidor
+      ? new Set(
+          (
+            await prisma.locacao.findMany({
+              where: { locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
+              select: { id: true },
+            })
+          ).map((l) => l.id),
+        )
+      : null;
+    const atrasados = (await buscarAtrasados(usuario.locadoraId, cobranca, pendencias)).filter(
+      (a) => !minhas || minhas.has(a.locacaoId),
+    );
 
     const pagos = await prisma.transacao.findMany({
       where: {
         locadoraId: usuario.locadoraId,
+        ...porVeiculoWhere(usuario),
         categoria: "aluguel",
         dataVencimento: { gte: inicioMes, lte: fimMes },
       },
@@ -197,7 +215,7 @@ export default async function ChecklistPage({
     const chips = new Map<string, React.ReactNode[]>();
     for (const i of itens) {
       const arr = chips.get(i.dia) ?? [];
-      arr.push(<ReceberPagamento key={`${i.locacaoId}-${i.dia}`} {...i} regra={cobranca.regra} variant="chip" />);
+      arr.push(<ReceberPagamento key={`${i.locacaoId}-${i.dia}`} {...i} regra={cobranca.regra} variant="chip" somenteLeitura={somenteLeitura} />);
       chips.set(i.dia, arr);
     }
 
@@ -205,7 +223,7 @@ export default async function ChecklistPage({
 
     alugueisContent = (
       <>
-        {interConfigurado() && <SincronizarPix />}
+        {interConfigurado() && !somenteLeitura && <SincronizarPix />}
         {atrasados.length > 0 && (
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50/60 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -292,7 +310,7 @@ export default async function ChecklistPage({
                     </Td>
                     <Td className="text-center">
                       <div className="flex justify-center">
-                        <ReceberPagamento {...i} regra={cobranca.regra} variant="row" />
+                        <ReceberPagamento {...i} regra={cobranca.regra} variant="row" somenteLeitura={somenteLeitura} />
                       </div>
                     </Td>
                     <Td className="text-center">
@@ -327,12 +345,11 @@ export default async function ChecklistPage({
         <Link href={abaHref("alugueis")} className={tabCls(aba === "alugueis")}>
           <ArrowDownCircle className="h-4 w-4" /> Aluguéis (a receber)
         </Link>
-        <Link
-          href={abaHref("despesas")}
-          className={`border-l border-border ${tabCls(aba === "despesas")}`}
-        >
-          <ArrowUpCircle className="h-4 w-4" /> Despesas (a pagar)
-        </Link>
+        {!investidor && (
+          <Link href={abaHref("despesas")} className={`border-l border-border ${tabCls(aba === "despesas")}`}>
+            <ArrowUpCircle className="h-4 w-4" /> Despesas (a pagar)
+          </Link>
+        )}
       </div>
 
       {/* Navegação de mês + alternador de visão */}

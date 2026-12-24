@@ -5,7 +5,8 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
-import { INVESTIDOR_TELAS } from "@/lib/permissoes";
+import { normalizarAcessos } from "@/lib/permissoes";
+import { sincronizarDonos } from "@/lib/investidores";
 
 export type UsuarioFormState = { ok?: boolean; error?: string } | undefined;
 
@@ -42,16 +43,28 @@ export async function saveUsuario(
   const d = parsed.data;
   const email = d.email.toLowerCase().trim();
   const isInvestidor = d.cargo === "investidor";
+  const isAdminCargo = d.cargo === "admin";
 
-  // Permissões de tela (só valem para investidor).
-  const permissoes = isInvestidor
-    ? formData.getAll("permissoes").map(String).filter((p) => INVESTIDOR_TELAS.includes(p as never))
-    : [];
+  // Não dá para tirar o próprio cargo de administrador (evita ficar sem acesso).
+  if (d.id === admin.id && d.cargo !== "admin") return { error: "Você não pode mudar o seu próprio cargo." };
 
-  // Motos atribuídas (só para investidor).
-  const veiculoIds = isInvestidor
-    ? formData.getAll("veiculos").map(String)
-    : [];
+  // Acesso: admin tudo; investidor sempre pela lista; equipe escolhe total ou lista.
+  const acessoPersonalizado = isAdminCargo ? false : isInvestidor || formData.get("acessoPersonalizado") === "sim";
+  const acessos = acessoPersonalizado ? normalizarAcessos(formData.getAll("acessos").map(String), isInvestidor) : [];
+  // Campo antigo (telas do investidor), mantido em dia por compatibilidade.
+  const permissoes = isInvestidor ? acessos.filter((a) => a.endsWith(":ver")).map((a) => a.split(":")[0]) : [];
+
+  // Investidor: qual cadastro de investidor é dele.
+  const investidorId = isInvestidor ? String(formData.get("investidorId") ?? "") : "";
+  if (isInvestidor) {
+    if (!investidorId) return { error: "Escolha de qual investidor é este login." };
+    const inv = await prisma.investidor.findFirst({
+      where: { id: investidorId, locadoraId: admin.locadoraId },
+      select: { usuarioId: true },
+    });
+    if (!inv) return { error: "Investidor não encontrado." };
+    if (inv.usuarioId && inv.usuarioId !== d.id) return { error: "Este investidor já tem outro login." };
+  }
 
   // E-mail único
   const jaExiste = await prisma.usuario.findFirst({
@@ -61,14 +74,10 @@ export async function saveUsuario(
   if (jaExiste) return { error: "Já existe um usuário com esse e-mail" };
 
   let usuarioId = d.id;
+  const dadosAcesso = { cargo: d.cargo as never, permissoes, acessos, acessoPersonalizado };
 
   if (d.id) {
-    const data: Record<string, unknown> = {
-      nome: d.nome,
-      email,
-      cargo: d.cargo,
-      permissoes,
-    };
+    const data: Record<string, unknown> = { nome: d.nome, email, ...dadosAcesso };
     if (d.senha) data.senhaHash = await bcrypt.hash(d.senha, 10);
     await prisma.usuario.update({
       where: { id: d.id, locadoraId: admin.locadoraId },
@@ -82,29 +91,25 @@ export async function saveUsuario(
         nome: d.nome,
         email,
         senhaHash: await bcrypt.hash(d.senha, 10),
-        cargo: d.cargo as never,
-        permissoes,
+        ...dadosAcesso,
       },
     });
     usuarioId = novo.id;
   }
 
-  // Reconcilia as motos do investidor (ou limpa se deixou de ser).
-  // Primeiro tira todas as motos atualmente vinculadas a este usuário...
-  await prisma.veiculo.updateMany({
-    where: { locadoraId: admin.locadoraId, investidorId: usuarioId },
-    data: { investidorId: null },
+  // Liga o login ao cadastro do investidor (e desliga de qualquer outro).
+  await prisma.investidor.updateMany({
+    where: { locadoraId: admin.locadoraId, usuarioId, ...(investidorId ? { id: { not: investidorId } } : {}) },
+    data: { usuarioId: null },
   });
-  // ...e vincula as selecionadas (validando que são da locadora).
-  if (isInvestidor && veiculoIds.length > 0) {
-    await prisma.veiculo.updateMany({
-      where: { id: { in: veiculoIds }, locadoraId: admin.locadoraId },
-      data: { investidorId: usuarioId, propria: false },
-    });
+  if (investidorId) {
+    await prisma.investidor.update({ where: { id: investidorId }, data: { usuarioId } });
   }
+  await sincronizarDonos(admin.locadoraId);
 
   revalidatePath("/usuarios");
   revalidatePath("/frota");
+  revalidatePath("/investidores");
   return { ok: true };
 }
 

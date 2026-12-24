@@ -2,7 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao, SemPermissao } from "@/lib/auth";
+import { isInvestidor } from "@/lib/permissoes";
+
+/** Lançamento retroativo mexe na frota toda: só equipe com permissão de criar em Finanças. */
+async function equipeFinancas() {
+  const usuario = await requirePermissao("financas", "criar");
+  if (isInvestidor(usuario)) throw new SemPermissao();
+  return usuario;
+}
 import { parseDateOnly } from "@/lib/utils";
 import {
   vencimentosDesdeInicio,
@@ -120,7 +128,7 @@ function dataCorte(ate: string): Date {
 
 /** Mostra o que seria lançado, sem gravar nada. */
 export async function previaRetroativo(ate: string): Promise<PreviaRetroativo> {
-  const usuario = await requireStaff();
+  const usuario = await equipeFinancas();
   const { linhas, novos } = await calcular(usuario.locadoraId, dataCorte(ate));
   const feitosAntes = await prisma.transacao.count({
     where: { locadoraId: usuario.locadoraId, observacao: MARCA },
@@ -136,7 +144,7 @@ export async function previaRetroativo(ate: string): Promise<PreviaRetroativo> {
 
 /** Lança como pagos (na data do vencimento) os aluguéis que faltam até a data de corte. */
 export async function lancarRetroativo(ate: string): Promise<{ criados: number }> {
-  const usuario = await requireStaff();
+  const usuario = await equipeFinancas();
   const { novos } = await calcular(usuario.locadoraId, dataCorte(ate));
   if (novos.length) {
     await prisma.transacao.createMany({
@@ -160,7 +168,7 @@ export async function lancarRetroativo(ate: string): Promise<{ criados: number }
 
 /** Remove todos os lançamentos criados por aqui. */
 export async function desfazerRetroativo(): Promise<{ removidos: number }> {
-  const usuario = await requireStaff();
+  const usuario = await equipeFinancas();
   const r = await prisma.transacao.deleteMany({
     where: { locadoraId: usuario.locadoraId, observacao: MARCA },
   });

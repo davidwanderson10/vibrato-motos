@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requireConfigEmpresa, requireUser, SemPermissao } from "@/lib/auth";
+import { isInvestidor, pode } from "@/lib/permissoes";
 import { contasRM } from "@/lib/rm";
 import { sincronizarRM, type ResultadoSync } from "@/lib/rastreio";
 import { atualizarResumosDiarios } from "@/lib/rastreio-dia";
@@ -20,7 +21,7 @@ export interface StatusRM {
 
 /** Contas configuradas na Vercel e a última sincronização de cada uma. */
 export async function statusRM(): Promise<StatusRM> {
-  await requireStaff();
+  await requireConfigEmpresa();
   const contas: ContaStatusRM[] = [];
   for (const c of contasRM()) {
     const u = await prisma.rastreioExecucao.findFirst({ where: { rmConta: c.numero }, orderBy: { criadoEm: "desc" } });
@@ -36,7 +37,9 @@ export async function statusRM(): Promise<StatusRM> {
 }
 
 export async function sincronizarAgoraRM(): Promise<{ ok: true; r: ResultadoSync } | { ok: false; erro: string }> {
-  await requireStaff();
+  // Botão "Atualizar agora": equipe com acesso ao Rastreamento (ou às configurações).
+  const usuario = await requireUser();
+  if (isInvestidor(usuario) || !pode(usuario, "rastreamento")) throw new SemPermissao();
   try {
     const r = await sincronizarRM("manual");
     // km de hoje e dos últimos dias; o que não couber no tempo fica para a próxima vez.

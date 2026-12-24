@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff, requireUser } from "@/lib/auth";
+import { requirePermissao, requireUser, SemPermissao } from "@/lib/auth";
+import { isInvestidor, pode, veiculoWhere } from "@/lib/permissoes";
+import { sincronizarDonos } from "@/lib/investidores";
 import { veiculoStatusValues } from "@/lib/enums";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject, deleteObject } from "@/lib/storage";
@@ -42,7 +44,7 @@ const veiculoSchema = z.object({
   dataAquisicao: z.preprocess(emptyToNull, z.string().nullable()),
   vendedor: z.preprocess(emptyToNull, z.string().nullable()),
   propria: z.preprocess((v) => v !== "nao", z.boolean()),
-  proprietario: z.preprocess(emptyToNull, z.string().nullable()),
+  donoId: z.preprocess(emptyToNull, z.string().nullable()),
   removerCrlv: z.preprocess((v) => v === "on", z.boolean()),
   pixChave: z.preprocess(emptyToNull, z.string().trim().max(77).nullable()),
   pixTitular: z.preprocess(emptyToNull, z.string().trim().max(60).nullable()),
@@ -65,7 +67,9 @@ export async function saveVeiculo(
   _prev: VeiculoFormState,
   formData: FormData,
 ): Promise<VeiculoFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("frota", formData.get("id") ? "editar" : "criar");
+  // O cadastro completo é da equipe; investidor usa a edição limitada.
+  if (isInvestidor(usuario)) throw new SemPermissao();
 
   const parsed = veiculoSchema.safeParse(
     Object.fromEntries(formData.entries()),
@@ -79,6 +83,16 @@ export async function saveVeiculo(
   const foto = arquivoDe(formData, "fotoModelo", true);
   if (typeof crlv === "string") return { error: crlv };
   if (typeof foto === "string") return { error: foto };
+  let donoId: string | null = null;
+  if (!d.propria) {
+    if (!d.donoId) return { error: "Escolha o investidor dono da moto." };
+    const dono = await prisma.investidor.findFirst({
+      where: { id: d.donoId, locadoraId: usuario.locadoraId },
+      select: { id: true },
+    });
+    if (!dono) return { error: "Investidor não encontrado." };
+    donoId = dono.id;
+  }
   const ckModelo = chaveModelo(d.marca, d.modelo);
   if (foto && !ckModelo) return { error: "Informe o modelo para enviar a foto do modelo." };
 
@@ -99,7 +113,9 @@ export async function saveVeiculo(
     dataAquisicao: d.dataAquisicao ? parseDateOnly(d.dataAquisicao) : null,
     vendedor: d.vendedor,
     propria: d.propria,
-    proprietario: d.propria ? null : d.proprietario,
+    donoId,
+    // Nome e login do dono são preenchidos por sincronizarDonos (abaixo).
+    ...(d.propria ? { proprietario: null, investidorId: null } : {}),
     // Conta própria só faz sentido para moto que não é da locadora.
     pixChave: d.propria || !d.pixChave ? null : normalizarChave(d.pixChave),
     pixTitular: d.propria ? null : d.pixTitular,
@@ -179,13 +195,16 @@ export async function saveVeiculo(
     if (antiga) await deleteObject(antiga.chave).catch(() => {});
   }
 
+  await sincronizarDonos(usuario.locadoraId);
   revalidatePath("/frota");
   revalidatePath(`/frota/${veiculoId}`);
+  revalidatePath("/investidores");
   return { ok: true };
 }
 
 export async function deleteVeiculo(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("frota", "excluir");
+  if (isInvestidor(usuario)) throw new SemPermissao();
   await prisma.veiculo.delete({
     where: { id, locadoraId: usuario.locadoraId },
   });
@@ -194,17 +213,11 @@ export async function deleteVeiculo(id: string) {
 
 // ===== Ações permitidas ao investidor (escopadas à moto dele) =====
 
-/** Verifica se o usuário pode editar este veículo (staff qualquer; investidor só o dele). */
-async function veiculoEditavel(
-  veiculoId: string,
-  usuario: { id: string; locadoraId: string; cargo: string },
-) {
+/** Moto que o usuário pode editar: precisa de "editar" na Frota; investidor só a dele. */
+async function veiculoEditavel(veiculoId: string, usuario: Awaited<ReturnType<typeof requireUser>>) {
+  if (!pode(usuario, "frota", "editar")) return null;
   return prisma.veiculo.findFirst({
-    where: {
-      id: veiculoId,
-      locadoraId: usuario.locadoraId,
-      ...(usuario.cargo === "investidor" ? { investidorId: usuario.id } : {}),
-    },
+    where: { id: veiculoId, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
     select: { id: true },
   });
 }
@@ -285,15 +298,9 @@ export async function uploadDocumentoVeiculo(
 
 /** Remove documento da moto. */
 export async function deleteDocumentoVeiculo(id: string) {
-  const usuario = await requireUser();
+  const usuario = await requirePermissao("frota", "editar");
   const doc = await prisma.documentoVeiculo.findFirst({
-    where: {
-      id,
-      veiculo: {
-        locadoraId: usuario.locadoraId,
-        ...(usuario.cargo === "investidor" ? { investidorId: usuario.id } : {}),
-      },
-    },
+    where: { id, veiculo: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) } },
     select: { id: true, chave: true, veiculoId: true },
   });
   if (!doc) return;
@@ -308,9 +315,9 @@ export async function deleteDocumentoVeiculo(id: string) {
 
 /** Mostra/esconde um documento da moto no portal do locatário. */
 export async function compartilharDocumentoVeiculo(id: string, compartilhado: boolean) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("frota", "editar");
   const doc = await prisma.documentoVeiculo.findFirst({
-    where: { id, veiculo: { locadoraId: usuario.locadoraId } },
+    where: { id, veiculo: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) } },
     select: { id: true, veiculoId: true },
   });
   if (!doc) return;

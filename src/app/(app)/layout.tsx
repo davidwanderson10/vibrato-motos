@@ -1,7 +1,8 @@
 import { requireUser } from "@/lib/auth";
 import { Sidebar } from "@/components/app-shell/sidebar";
 import { Sininho } from "@/components/app-shell/sininho";
-import { isInvestidor } from "@/lib/permissoes";
+import { canAccess, isInvestidor } from "@/lib/permissoes";
+import { navItems } from "@/components/app-shell/nav";
 import { buscarAlertas } from "@/lib/alertas";
 import { sincronizarSeAtrasado } from "@/lib/rastreio-auto";
 
@@ -24,8 +25,7 @@ export default async function AppLayout({
       <Sidebar
         usuarioNome={usuario.nome}
         locadoraNome={usuario.locadora.nome}
-        cargo={usuario.cargo}
-        permissoes={usuario.permissoes}
+        telas={navItems.filter((i) => canAccess(usuario, i.key)).map((i) => i.key)}
         sino={alertas && <Sininho {...alertas} escuro />}
       />
       <main className="flex-1 overflow-x-hidden">

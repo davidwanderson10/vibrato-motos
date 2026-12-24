@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { isInvestidor, veiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,7 +80,7 @@ export default async function RastreioMotoPage({
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) && sp.dia <= hoje ? sp.dia : hoje;
 
   const v = await prisma.veiculo.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
     select: {
       id: true,
       placa: true,
@@ -150,7 +151,7 @@ export default async function RastreioMotoPage({
             >
               Ficha da moto
             </Link>
-            {contasRM().length > 0 && <AtualizarRastreio />}
+            {contasRM().length > 0 && !isInvestidor(usuario) && <AtualizarRastreio />}
           </div>
         }
       />

@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireStaff, requireScreen } from "@/lib/auth";
-import { porVeiculoWhere } from "@/lib/permissoes";
+import { requirePermissao, requireScreen } from "@/lib/auth";
+import { isInvestidor, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { uploadObject, deleteObject, presignedGetUrl } from "@/lib/storage";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -19,10 +19,10 @@ const TIPOS_OK = [
 export async function uploadDocumentos(
   formData: FormData,
 ): Promise<{ error?: string } | void> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("documentos", "criar");
   const loc = usuario.locadoraId;
 
-  const veiculoId = String(formData.get("veiculoId") ?? "") || null;
+  let veiculoId = String(formData.get("veiculoId") ?? "") || null;
   const locacaoId = String(formData.get("locacaoId") ?? "") || null;
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
   const compartilhado = formData.get("compartilhado") === "on";
@@ -33,17 +33,20 @@ export async function uploadDocumentos(
   // Valida vínculos contra a locadora do usuário.
   if (veiculoId) {
     const v = await prisma.veiculo.findFirst({
-      where: { id: veiculoId, locadoraId: loc },
+      where: { id: veiculoId, locadoraId: loc, ...veiculoWhere(usuario) },
       select: { id: true },
     });
     if (!v) return { error: "Moto inválida" };
+  } else if (isInvestidor(usuario) && !locacaoId) {
+    return { error: "Escolha a moto ou a locação do documento." };
   }
   if (locacaoId) {
     const l = await prisma.locacao.findFirst({
-      where: { id: locacaoId, locadoraId: loc },
-      select: { id: true },
+      where: { id: locacaoId, locadoraId: loc, ...porVeiculoWhere(usuario) },
+      select: { id: true, veiculoId: true },
     });
     if (!l) return { error: "Locação inválida" };
+    veiculoId ??= l.veiculoId; // assim o dono da moto também vê o documento
   }
 
   for (const arquivo of arquivos) {
@@ -65,9 +68,9 @@ export async function uploadDocumentos(
 
 /** Remove um documento (storage + banco). */
 export async function deleteDocumento(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("documentos", "excluir");
   const doc = await prisma.documento.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     select: { id: true, chave: true },
   });
   if (!doc) return;
@@ -99,9 +102,9 @@ export async function getDocumentoUrl(
 
 /** Mostra/esconde um documento no portal do locatário. */
 export async function compartilharDocumento(id: string, compartilhado: boolean) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("documentos", "editar");
   await prisma.documento.updateMany({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     data: { compartilhado },
   });
   revalidatePath("/documentos");

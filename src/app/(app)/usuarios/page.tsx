@@ -1,14 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { TELAS_CONFIG } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
-import {
-  NovoUsuarioButton,
-  EditarUsuarioButton,
-  type UsuarioDTO,
-  type VeiculoOpt,
-} from "./usuario-form";
+import { Table, Thead, Th, Tr, Td } from "@/components/ui/table";
+import { NovoUsuarioButton, EditarUsuarioButton, type UsuarioDTO, type InvestidorOpt } from "./usuario-form";
 import { AtivoToggle } from "./ativo-toggle";
 
 const cargoLabel: Record<string, string> = {
@@ -20,33 +16,45 @@ const cargoLabel: Record<string, string> = {
   investidor: "Investidor",
 };
 
+const telaLabel = new Map(TELAS_CONFIG.map((t) => [t.tela as string, t.label]));
+
+/** Resumo do acesso, para a tabela. */
+function resumoAcesso(u: { cargo: string; acessoPersonalizado: boolean; acessos: string[] }): string {
+  if (u.cargo === "admin") return "Tudo";
+  if (u.cargo !== "investidor" && !u.acessoPersonalizado) return "Tudo, menos Usuários";
+  const telas = u.acessos.filter((a) => a.endsWith(":ver")).map((a) => telaLabel.get(a.split(":")[0]) ?? a);
+  return telas.length ? telas.join(", ") : "Nenhuma tela";
+}
+
 export default async function UsuariosPage() {
   const admin = await requireScreen("usuarios");
 
-  const [usuarios, veiculos] = await Promise.all([
+  const [usuarios, investidores] = await Promise.all([
     prisma.usuario.findMany({
       where: { locadoraId: admin.locadoraId },
-      include: { veiculosInvestidor: { select: { id: true } } },
+      include: { investidor: { select: { id: true, nome: true, _count: { select: { veiculos: true } } } } },
       orderBy: { criadoEm: "asc" },
     }),
-    prisma.veiculo.findMany({
+    prisma.investidor.findMany({
       where: { locadoraId: admin.locadoraId },
-      select: { id: true, placa: true, marca: true, modelo: true },
-      orderBy: { placa: "asc" },
+      select: { id: true, nome: true, usuarioId: true, _count: { select: { veiculos: true } } },
+      orderBy: { nome: "asc" },
     }),
   ]);
 
-  const veiculoOpts: VeiculoOpt[] = veiculos.map((v) => ({
-    id: v.id,
-    label: `${v.placa} · ${[v.marca, v.modelo].filter(Boolean).join(" ") || "veículo"}`,
+  const opcoes: InvestidorOpt[] = investidores.map((i) => ({
+    id: i.id,
+    nome: i.nome,
+    usuarioId: i.usuarioId,
+    motos: i._count.veiculos,
   }));
 
   return (
     <>
       <PageHeader
         title="Usuários"
-        subtitle="Equipe e investidores — controle de acesso"
-        action={<NovoUsuarioButton veiculos={veiculoOpts} />}
+        subtitle="Equipe e investidores: quem entra no app e o que cada um pode ver e fazer"
+        action={<NovoUsuarioButton investidores={opcoes} />}
       />
 
       <Table>
@@ -55,7 +63,7 @@ export default async function UsuariosPage() {
             <Th>Nome</Th>
             <Th>E-mail</Th>
             <Th>Cargo</Th>
-            <Th>Motos</Th>
+            <Th>Acesso</Th>
             <Th>Situação</Th>
             <Th className="text-right">Ações</Th>
           </tr>
@@ -67,16 +75,15 @@ export default async function UsuariosPage() {
               nome: u.nome,
               email: u.email,
               cargo: u.cargo,
-              permissoes: u.permissoes,
-              veiculoIds: u.veiculosInvestidor.map((v) => v.id),
+              acessos: u.acessos,
+              acessoPersonalizado: u.acessoPersonalizado,
+              investidorId: u.investidor?.id ?? null,
             };
             return (
               <Tr key={u.id}>
                 <Td className="font-medium">
                   {u.nome}
-                  {u.id === admin.id && (
-                    <span className="ml-1 text-xs text-muted">(você)</span>
-                  )}
+                  {u.id === admin.id && <span className="ml-1 text-xs text-muted">(você)</span>}
                 </Td>
                 <Td>{u.email}</Td>
                 <Td>
@@ -84,22 +91,23 @@ export default async function UsuariosPage() {
                     {cargoLabel[u.cargo] ?? u.cargo}
                   </Badge>
                 </Td>
-                <Td>
-                  {u.cargo === "investidor" ? u.veiculosInvestidor.length : "—"}
+                <Td className="max-w-xs text-sm">
+                  {u.cargo === "investidor" && (
+                    <p className="font-medium">
+                      {u.investidor
+                        ? `${u.investidor.nome} · ${u.investidor._count.veiculos} moto${u.investidor._count.veiculos === 1 ? "" : "s"}`
+                        : "Sem investidor ligado (não vê nenhuma moto)"}
+                    </p>
+                  )}
+                  <p className="text-muted">{resumoAcesso(u)}</p>
                 </Td>
                 <Td>
-                  <Badge tone={u.ativo ? "success" : "neutral"}>
-                    {u.ativo ? "Ativo" : "Inativo"}
-                  </Badge>
+                  <Badge tone={u.ativo ? "success" : "neutral"}>{u.ativo ? "Ativo" : "Inativo"}</Badge>
                 </Td>
                 <Td>
                   <div className="flex items-center justify-end gap-1">
-                    <EditarUsuarioButton veiculos={veiculoOpts} usuario={dto} />
-                    <AtivoToggle
-                      id={u.id}
-                      ativo={u.ativo}
-                      disabled={u.id === admin.id}
-                    />
+                    <EditarUsuarioButton investidores={opcoes} usuario={dto} souEu={u.id === admin.id} />
+                    <AtivoToggle id={u.id} ativo={u.ativo} disabled={u.id === admin.id} />
                   </div>
                 </Td>
               </Tr>

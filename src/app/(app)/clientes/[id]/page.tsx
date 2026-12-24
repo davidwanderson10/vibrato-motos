@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { clienteWhere, pode, porVeiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,9 +38,10 @@ export default async function ClienteDetalhePage({
   const { id } = await params;
 
   const cliente = await prisma.cliente.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
     include: {
       locacoes: {
+        where: porVeiculoWhere(usuario),
         include: { veiculo: { select: { placa: true, marca: true, modelo: true } } },
         orderBy: { dataInicio: "desc" },
       },
@@ -47,6 +49,7 @@ export default async function ClienteDetalhePage({
     },
   });
   if (!cliente) notFound();
+  const podeEditar = pode(usuario, "clientes", "editar");
 
   const toDate = (d: Date | null) => (d ? chaveDia(d) : null);
   const dto: ClienteDTO = {
@@ -112,7 +115,7 @@ export default async function ClienteDetalhePage({
       <PageHeader
         title={cliente.nome}
         subtitle={`Cliente ${clienteStatusLabel[cliente.status].toLowerCase()}`}
-        action={<EditarClienteButton cliente={dto} full />}
+        action={podeEditar && <EditarClienteButton cliente={dto} full />}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -166,7 +169,7 @@ export default async function ClienteDetalhePage({
         </Card>
 
         <div className="lg:col-span-2">
-          <div className="mb-6">
+          {podeEditar && <div className="mb-6">
             <PortalCliente
               clienteId={cliente.id}
               nome={cliente.nome}
@@ -183,9 +186,9 @@ export default async function ClienteDetalhePage({
               ultimoAcesso={cliente.portalUltimoAcesso?.toISOString() ?? null}
               bloqueado={!!cliente.portalBloqueadoAte && cliente.portalBloqueadoAte > new Date()}
             />
-          </div>
+          </div>}
           <div className="mb-6">
-            <DocumentosCliente clienteId={cliente.id} docs={docs} />
+            <DocumentosCliente clienteId={cliente.id} docs={docs} podeEditar={podeEditar} />
           </div>
 
           <h3 className="mb-2 text-sm font-semibold text-muted">

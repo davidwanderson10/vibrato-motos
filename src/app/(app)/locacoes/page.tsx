@@ -3,7 +3,7 @@ import { startOfMonth } from "date-fns";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
-import { porVeiculoWhere, isInvestidor } from "@/lib/permissoes";
+import { porVeiculoWhere, isInvestidor, pode, veiculoWhere, clienteWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatCard } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +36,8 @@ export default async function LocacoesPage({
   const usuario = await requireScreen("locacoes");
   const investidor = isInvestidor(usuario);
   const escopo = porVeiculoWhere(usuario);
+  const podeCriar = pode(usuario, "locacoes", "criar");
+  const podeEditar = pode(usuario, "locacoes", "editar");
   const sp = await searchParams;
   const statusFiltro =
     sp.status && ["ativa", "encerrada", "agendada"].includes(sp.status)
@@ -132,12 +134,12 @@ export default async function LocacoesPage({
   // ---- Dados para o formulário ----
   const [veiculosAll, clientes, atendentes] = await Promise.all([
     prisma.veiculo.findMany({
-      where: { locadoraId: usuario.locadoraId },
+      where: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
       select: { id: true, placa: true, marca: true, modelo: true, status: true },
       orderBy: { placa: "asc" },
     }),
     prisma.cliente.findMany({
-      where: { locadoraId: usuario.locadoraId, status: "ativo" },
+      where: { locadoraId: usuario.locadoraId, status: "ativo", ...clienteWhere(usuario) },
       select: { id: true, nome: true },
       orderBy: { nome: "asc" },
     }),
@@ -196,7 +198,7 @@ export default async function LocacoesPage({
             <ExcelButton
               href={`/api/export/locacoes?status=${statusFiltro}`}
             />
-            {!investidor && (
+            {podeCriar && (
               <NovaLocacaoButton
                 veiculos={veiculosDispOpt}
                 clientes={clientesOpt}
@@ -311,7 +313,7 @@ export default async function LocacoesPage({
                         { label: "Encerramento", value: formatDate(l.dataEncerramento) },
                       ]}
                     />
-                    {!investidor && (
+                    {podeEditar && (
                       <>
                     <GerarContratoButton
                       locacaoId={l.id}

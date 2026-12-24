@@ -17,9 +17,12 @@ export interface DocItem {
 export function DocumentosVeiculo({
   veiculoId,
   docs,
+  podeEditar = true,
 }: {
   veiculoId: string;
   docs: DocItem[];
+  /** Sem permissão de editar a moto: só vê e baixa os documentos. */
+  podeEditar?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
@@ -62,15 +65,12 @@ export function DocumentosVeiculo({
             if (f) enviar(f);
           }}
         />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() => inputRef.current?.click()}
-        >
-          <Upload className="h-4 w-4" />
-          {pending ? "Enviando..." : "Enviar documento"}
-        </Button>
+        {podeEditar && (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => inputRef.current?.click()}>
+            <Upload className="h-4 w-4" />
+            {pending ? "Enviando..." : "Enviar documento"}
+          </Button>
+        )}
       </div>
 
       {erro && (
@@ -97,6 +97,8 @@ export function DocumentosVeiculo({
               >
                 {d.nome}
               </a>
+              {podeEditar && (
+                <>
               <CompartilharToggle
                 compartilhado={d.compartilhado}
                 onChange={(v) => compartilharDocumentoVeiculo(d.id, v)}
@@ -109,6 +111,8 @@ export function DocumentosVeiculo({
               >
                 <Trash2 className="h-4 w-4" />
               </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

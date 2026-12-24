@@ -4,7 +4,15 @@ import { revalidatePath } from "next/cache";
 import { addDays } from "date-fns";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao, SemPermissao } from "@/lib/auth";
+import { isInvestidor, type Acao } from "@/lib/permissoes";
+
+/** Despesas fixas são da empresa: só a equipe, com a permissão do Checklist. */
+async function equipeChecklist(acao: Acao) {
+  const usuario = await requirePermissao("checklist", acao);
+  if (isInvestidor(usuario)) throw new SemPermissao();
+  return usuario;
+}
 import { parseDateOnly } from "@/lib/utils";
 import { categoriaSaidaLabel } from "@/lib/enums";
 
@@ -31,7 +39,7 @@ export async function pagarDespesa(
   formaPagamento: string | null,
   observacao: string | null,
 ) {
-  const usuario = await requireStaff();
+  const usuario = await equipeChecklist("editar");
 
   const despesa = await prisma.despesaRecorrente.findFirst({
     where: { id: despesaId, locadoraId: usuario.locadoraId },
@@ -99,7 +107,7 @@ export async function desmarcarDespesa(
   veiculoId: string | null,
   dia: string,
 ) {
-  const usuario = await requireStaff();
+  const usuario = await equipeChecklist("editar");
   const { inicio, fim } = diaRange(dia);
   await prisma.transacao.deleteMany({
     where: {
@@ -152,7 +160,7 @@ export async function saveDespesa(
   _prev: DespesaFormState,
   formData: FormData,
 ): Promise<DespesaFormState> {
-  const usuario = await requireStaff();
+  const usuario = await equipeChecklist(formData.get("id") ? "editar" : "criar");
 
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -213,7 +221,7 @@ export async function saveDespesa(
 
 /** Exclui o modelo. As transações já geradas ficam (só perdem o vínculo). */
 export async function deleteDespesa(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await equipeChecklist("excluir");
   await prisma.despesaRecorrente.deleteMany({
     where: { id, locadoraId: usuario.locadoraId },
   });

@@ -2,6 +2,7 @@ import { subDays } from "date-fns";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { pode, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatCard } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +38,10 @@ export default async function ManutencoesPage({
   const sp = await searchParams;
   const loc = usuario.locadoraId;
 
-  const where: Prisma.ManutencaoWhereInput = { locadoraId: loc };
+  const where: Prisma.ManutencaoWhereInput = { locadoraId: loc, ...porVeiculoWhere(usuario) };
+  const podeCriar = pode(usuario, "manutencoes", "criar");
+  const podeEditar = pode(usuario, "manutencoes", "editar");
+  const podeExcluir = pode(usuario, "manutencoes", "excluir");
   if (sp.veiculo) where.veiculoId = sp.veiculo;
   if (["agendada", "em_andamento", "finalizada"].includes(sp.status ?? ""))
     where.status = sp.status as never;
@@ -64,7 +68,7 @@ export default async function ManutencoesPage({
       orderBy: { data: "desc" },
     }),
     prisma.veiculo.findMany({
-      where: { locadoraId: loc },
+      where: { locadoraId: loc, ...veiculoWhere(usuario) },
       select: motoInfoSelect,
       orderBy: { placa: "asc" },
     }),
@@ -74,7 +78,7 @@ export default async function ManutencoesPage({
     }),
     prisma.manutencao.aggregate({
       _sum: { valor: true },
-      where: { locadoraId: loc, data: { gte: subDays(new Date(), 30) } },
+      where: { locadoraId: loc, ...porVeiculoWhere(usuario), data: { gte: subDays(new Date(), 30) } },
     }),
   ]);
 
@@ -127,7 +131,7 @@ export default async function ManutencoesPage({
         action={
           <div className="flex gap-2">
             <ExcelButton href={`/api/export/manutencoes?${exportQs.toString()}`} />
-            <NovaManutencaoButton veiculos={veiculoOpts} contas={contaOpts} />
+            {podeCriar && <NovaManutencaoButton veiculos={veiculoOpts} contas={contaOpts} />}
           </div>
         }
       />
@@ -240,15 +244,12 @@ export default async function ManutencoesPage({
                           { label: "Anexos", value: `${m.documentos.length}` },
                         ]}
                       />
-                      <EditarManutencaoButton
-                        veiculos={veiculoOpts}
-                        contas={contaOpts}
-                        manutencao={dto}
-                      />
-                      <DeleteManutencaoButton
-                        id={m.id}
-                        label={`${m.veiculo.placa} · ${formatDate(m.data)}`}
-                      />
+                      {podeEditar && (
+                        <EditarManutencaoButton veiculos={veiculoOpts} contas={contaOpts} manutencao={dto} />
+                      )}
+                      {podeExcluir && (
+                        <DeleteManutencaoButton id={m.id} label={`${m.veiculo.placa} · ${formatDate(m.data)}`} />
+                      )}
                     </div>
                   </Td>
                 </Tr>

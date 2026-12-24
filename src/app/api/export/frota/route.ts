@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     valorFipe: v.valorFipe ? Number(v.valorFipe) : "",
     status: veiculoStatusLabel[v.status] ?? v.status,
     propria: v.propria ? "Sim" : "Não",
-    proprietario: v.investidor?.nome ?? v.proprietario ?? "",
+    proprietario: v.proprietario ?? v.investidor?.nome ?? "",
     vendedor: v.vendedor ?? "",
     renavam: v.renavam ?? "",
   }));

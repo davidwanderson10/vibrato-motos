@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { addDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao } from "@/lib/auth";
+import { porVeiculoWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { marcaEncargos } from "@/lib/cobranca";
 
@@ -38,10 +39,10 @@ export async function receberPagamento(
     quitarPendencias?: boolean; // recebeu junto os encargos em aberto anteriores
   },
 ) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("checklist", "editar");
 
   const locacao = await prisma.locacao.findFirst({
-    where: { id: locacaoId, locadoraId: usuario.locadoraId },
+    where: { id: locacaoId, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     select: { id: true, veiculoId: true },
   });
   if (!locacao) return;
@@ -138,7 +139,12 @@ export async function receberPagamento(
 
 /** Remove o recebimento (volta o aluguel para pendente). */
 export async function desmarcarPagamento(locacaoId: string, dia: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("checklist", "editar");
+  const loc = await prisma.locacao.findFirst({
+    where: { id: locacaoId, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
+    select: { id: true },
+  });
+  if (!loc) return;
   const { inicio, fim } = diaRange(dia);
   await prisma.transacao.deleteMany({
     where: {
@@ -163,7 +169,7 @@ export async function desmarcarPagamento(locacaoId: string, dia: string) {
 
 /** Confere no Inter as cobranças Pix abertas e dá baixa nas pagas. */
 export async function sincronizarPix(): Promise<number> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("checklist", "editar");
   const { sincronizarCobrancas } = await import("@/lib/cobranca-pix");
   const pagas = await sincronizarCobrancas(usuario.locadoraId);
   if (pagas > 0) {

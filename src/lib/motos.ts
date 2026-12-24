@@ -41,7 +41,7 @@ export function nomeCurto(nome: string): string {
 /** Rótulo do dono: "Própria" ou o nome do investidor/proprietário. */
 export function donoDe(v: Pick<MotoInfo, "propria" | "proprietario" | "investidor">): string {
   if (v.propria) return "Própria";
-  const nome = v.investidor?.nome ?? v.proprietario;
+  const nome = v.proprietario ?? v.investidor?.nome;
   return nome ? nomeCurto(nome) : "Investidor";
 }
 

@@ -5,6 +5,7 @@ import { compressImage } from "@/lib/compress-image";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { saveVeiculo, type VeiculoFormState } from "./actions";
+import { criarInvestidorRapido } from "../investidores/actions";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Field } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -29,6 +30,7 @@ export interface VeiculoDTO {
   vendedor: string | null;
   propria: boolean;
   proprietario: string | null;
+  donoId: string | null;
   crlvNome: string | null;
   pixChave: string | null;
   pixTitular: string | null;
@@ -40,18 +42,96 @@ export interface ModeloOpt {
   nome: string;
 }
 
+/** Opções do formulário da moto vindas do servidor. */
+export interface OpcoesVeiculo {
+  modelos: ModeloOpt[];
+  investidores: ModeloOpt[];
+  podeCriarInvestidor: boolean;
+}
+
+/** Escolha do investidor dono, com cadastro rápido de um novo. */
+function DonoSelect({ inicial, opcoes }: { inicial: string | null; opcoes: OpcoesVeiculo }) {
+  const [lista, setLista] = useState(opcoes.investidores);
+  const [valor, setValor] = useState(inicial ?? "");
+  const [novo, setNovo] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  async function cadastrar() {
+    if (novo === null) return;
+    setSalvando(true);
+    const r = await criarInvestidorRapido(novo);
+    setSalvando(false);
+    if (r.error || !r.id) return setErro(r.error ?? "Não foi possível cadastrar");
+    setLista((l) => [...l, { id: r.id!, nome: r.nome! }].sort((a, b) => a.nome.localeCompare(b.nome)));
+    setValor(r.id);
+    setNovo(null);
+    setErro(null);
+  }
+
+  return (
+    <Field label="Investidor (dono)" htmlFor="donoId">
+      <Select
+        id="donoId"
+        name="donoId"
+        required
+        value={valor}
+        onChange={(e) => {
+          if (e.target.value === "__novo") {
+            setNovo("");
+            return;
+          }
+          setValor(e.target.value);
+        }}
+      >
+        <option value="">Escolha o investidor...</option>
+        {lista.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.nome}
+          </option>
+        ))}
+        {opcoes.podeCriarInvestidor && <option value="__novo">+ Cadastrar novo investidor</option>}
+      </Select>
+      {novo !== null && (
+        <div className="mt-2 flex gap-2">
+          <Input
+            autoFocus
+            value={novo}
+            onChange={(e) => setNovo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                cadastrar();
+              }
+            }}
+            placeholder="Nome completo do investidor"
+          />
+          <Button type="button" size="sm" disabled={salvando} onClick={cadastrar}>
+            {salvando ? "..." : "Cadastrar"}
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => (setNovo(null), setErro(null))}>
+            Cancelar
+          </Button>
+        </div>
+      )}
+      {erro && <p className="mt-1 text-xs text-danger">{erro}</p>}
+    </Field>
+  );
+}
+
 const arquivoCls =
   "block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-sm";
 
 function VeiculoForm({
   veiculo,
-  modelos,
+  opcoes,
   onDone,
 }: {
   veiculo?: VeiculoDTO;
-  modelos: ModeloOpt[];
+  opcoes: OpcoesVeiculo;
   onDone: () => void;
 }) {
+  const { modelos } = opcoes;
   const router = useRouter();
   const [state, formAction, pending] = useActionState<
     VeiculoFormState,
@@ -221,16 +301,7 @@ function VeiculoForm({
             <option value="nao">Não, é de investidor/terceiro</option>
           </Select>
         </Field>
-        {!propria && (
-          <Field label="Proprietário (dono)" htmlFor="proprietario">
-            <Input
-              id="proprietario"
-              name="proprietario"
-              defaultValue={v?.proprietario ?? ""}
-              placeholder="Nome do investidor/dono"
-            />
-          </Field>
-        )}
+        {!propria && <DonoSelect inicial={v?.donoId ?? null} opcoes={opcoes} />}
       </div>
 
       {!propria && (
@@ -305,7 +376,7 @@ function VeiculoForm({
   );
 }
 
-export function NovoVeiculoButton({ modelos }: { modelos: ModeloOpt[] }) {
+export function NovoVeiculoButton({ opcoes }: { opcoes: OpcoesVeiculo }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -313,13 +384,13 @@ export function NovoVeiculoButton({ modelos }: { modelos: ModeloOpt[] }) {
         <Plus className="h-4 w-4" /> Novo veículo
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Novo veículo" wide>
-        <VeiculoForm modelos={modelos} onDone={() => setOpen(false)} />
+        <VeiculoForm opcoes={opcoes} onDone={() => setOpen(false)} />
       </Modal>
     </>
   );
 }
 
-export function EditarVeiculoButton({ veiculo, modelos }: { veiculo: VeiculoDTO; modelos: ModeloOpt[] }) {
+export function EditarVeiculoButton({ veiculo, opcoes }: { veiculo: VeiculoDTO; opcoes: OpcoesVeiculo }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -332,7 +403,7 @@ export function EditarVeiculoButton({ veiculo, modelos }: { veiculo: VeiculoDTO;
         title={`Editar ${veiculo.placa}`}
         wide
       >
-        <VeiculoForm veiculo={veiculo} modelos={modelos} onDone={() => setOpen(false)} />
+        <VeiculoForm veiculo={veiculo} opcoes={opcoes} onDone={() => setOpen(false)} />
       </Modal>
     </>
   );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { clienteWhere, pode, porVeiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,9 @@ export default async function ClientesPage({
   const statusFiltro =
     sp.status === "ex_cliente" || sp.status === "ativo" ? sp.status : "todos";
 
-  const where: Prisma.ClienteWhereInput = { locadoraId: usuario.locadoraId };
+  const where: Prisma.ClienteWhereInput = { locadoraId: usuario.locadoraId, AND: [clienteWhere(usuario)] };
+  const podeCriar = pode(usuario, "clientes", "criar");
+  const podeEditar = pode(usuario, "clientes", "editar");
   if (statusFiltro !== "todos") where.status = statusFiltro as never;
   if (sp.q?.trim()) {
     const q = sp.q.trim();
@@ -40,7 +43,7 @@ export default async function ClientesPage({
     where,
     include: {
       locacoes: {
-        where: { status: "ativa" },
+        where: { status: "ativa", ...porVeiculoWhere(usuario) },
         select: { veiculo: { select: { placa: true } } },
         take: 1,
       },
@@ -55,7 +58,7 @@ export default async function ClientesPage({
       <PageHeader
         title="Clientes"
         subtitle="Locatários cadastrados"
-        action={<NovoClienteButton />}
+        action={podeCriar && <NovoClienteButton />}
       />
 
       <form className="mb-4 flex flex-wrap items-end gap-3">
@@ -198,7 +201,7 @@ export default async function ClientesPage({
                           { label: "Situação", value: clienteStatusLabel[c.status] },
                         ]}
                       />
-                      <EditarClienteButton cliente={dto} />
+                      {podeEditar && <EditarClienteButton cliente={dto} />}
                       <Link href={`/clientes/${c.id}`}>
                         <Button size="sm" variant="ghost">
                           Detalhes

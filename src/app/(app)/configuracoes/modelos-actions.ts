@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requireConfigEmpresa } from "@/lib/auth";
 import { uploadObject, deleteObject, presignedGetUrl } from "@/lib/storage";
 import { validarModelo, erroDeModelo, MARCADORES } from "@/lib/contratos";
 
@@ -19,7 +19,7 @@ export async function salvarModelo(
   _prev: ModeloState,
   formData: FormData,
 ): Promise<ModeloState> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const id = String(formData.get("id") ?? "") || null;
   const nome = String(formData.get("nome") ?? "").trim();
   const compra = formData.get("compra") === "on";
@@ -93,7 +93,7 @@ export async function salvarModelo(
 }
 
 export async function excluirModelo(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const modelo = await prisma.modeloContrato.findFirst({
     where: { id, locadoraId: usuario.locadoraId },
   });
@@ -109,7 +109,7 @@ export async function excluirModelo(id: string) {
 
 /** Link temporário para baixar o .docx do modelo. */
 export async function linkModelo(id: string): Promise<string | null> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const modelo = await prisma.modeloContrato.findFirst({
     where: { id, locadoraId: usuario.locadoraId },
     select: { chave: true, nomeArquivo: true },

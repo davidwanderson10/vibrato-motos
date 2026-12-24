@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao, SemPermissao } from "@/lib/auth";
+import { isInvestidor, veiculoWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { finalDaPlaca } from "@/lib/vencimentos";
 
@@ -23,7 +24,9 @@ export async function salvarCalendario(
   _prev: CalendarioState,
   formData: FormData,
 ): Promise<CalendarioState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("vencimentos", "editar");
+  // O calendário do Detran vale para a frota toda: só a equipe.
+  if (isInvestidor(usuario)) throw new SemPermissao();
   const ano = Number(formData.get("ano"));
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) return { error: "Ano inválido" };
 
@@ -86,7 +89,7 @@ export type PagoState = { ok?: boolean; error?: string } | undefined;
 
 /** Marca o licenciamento ou uma parcela do IPVA de uma moto como pago. */
 export async function marcarPago(_prev: PagoState, formData: FormData): Promise<PagoState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("vencimentos", "editar");
   const veiculoId = String(formData.get("veiculoId") ?? "");
   const tipo = String(formData.get("tipo") ?? "");
   const ano = Number(formData.get("ano"));
@@ -101,7 +104,7 @@ export async function marcarPago(_prev: PagoState, formData: FormData): Promise<
   if (valor != null && (!Number.isFinite(valor) || valor < 0)) return { error: "Valor inválido" };
 
   const veiculo = await prisma.veiculo.findFirst({
-    where: { id: veiculoId, locadoraId: usuario.locadoraId },
+    where: { id: veiculoId, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
     select: { id: true, placa: true },
   });
   if (!veiculo) return { error: "Moto não encontrada" };
@@ -157,14 +160,14 @@ export async function marcarPago(_prev: PagoState, formData: FormData): Promise<
 
 /** Desfaz o "pago" (volta a aparecer nos alertas). Apaga a saída lançada junto. */
 export async function desfazerPago(formData: FormData) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("vencimentos", "editar");
   const veiculoId = String(formData.get("veiculoId") ?? "");
   const tipo = String(formData.get("tipo") ?? "");
   const ano = Number(formData.get("ano"));
   const parcela = tipo === "ipva" ? Number(formData.get("parcela")) : 0;
 
   const pg = await prisma.pagamentoDocumento.findFirst({
-    where: { veiculoId, tipo, ano, parcela, veiculo: { locadoraId: usuario.locadoraId } },
+    where: { veiculoId, tipo, ano, parcela, veiculo: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) } },
   });
   if (!pg) return;
   if (pg.transacaoId) {

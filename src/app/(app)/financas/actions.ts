@@ -4,7 +4,8 @@ import { hojeLocal, meioDia } from "@/lib/cobranca";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff, requireScreen } from "@/lib/auth";
+import { requirePermissao, requireScreen, SemPermissao } from "@/lib/auth";
+import { isInvestidor, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { categoriaLabel } from "@/lib/enums";
 import { uploadObject, deleteObject, presignedGetUrl } from "@/lib/storage";
@@ -62,7 +63,7 @@ export async function saveTransacao(
   _prev: TransacaoFormState,
   formData: FormData,
 ): Promise<TransacaoFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", formData.get("id") ? "editar" : "criar");
   const loc = usuario.locadoraId;
 
   const arquivo = formData.get("comprovante");
@@ -76,7 +77,22 @@ export async function saveTransacao(
 
   // Se a transação está vinculada a uma locação e nenhuma moto foi escolhida,
   // atribui a moto da própria locação (mantém o "Resultado por veículo" correto).
+  // Investidor só mexe em lançamentos das motos dele.
+  if (d.id) {
+    const atual = await prisma.transacao.findFirst({
+      where: { id: d.id, locadoraId: loc, ...porVeiculoWhere(usuario) },
+      select: { id: true },
+    });
+    if (!atual) return { error: "Lançamento não encontrado." };
+  }
   let veiculoId = d.veiculoId;
+  if (d.locacaoId) {
+    const locacao = await prisma.locacao.findFirst({
+      where: { id: d.locacaoId, locadoraId: loc, ...porVeiculoWhere(usuario) },
+      select: { veiculoId: true },
+    });
+    if (!locacao) return { error: "Locação inválida" };
+  }
   if (d.locacaoId && !veiculoId) {
     const locacao = await prisma.locacao.findFirst({
       where: { id: d.locacaoId, locadoraId: loc },
@@ -88,10 +104,12 @@ export async function saveTransacao(
   // Valida a moto (quando informada) contra a locadora do usuário.
   if (veiculoId) {
     const veiculo = await prisma.veiculo.findFirst({
-      where: { id: veiculoId, locadoraId: loc },
+      where: { id: veiculoId, locadoraId: loc, ...veiculoWhere(usuario) },
       select: { id: true },
     });
     if (!veiculo) return { error: "Moto inválida" };
+  } else if (isInvestidor(usuario)) {
+    return { error: "Escolha a moto do lançamento." };
   }
 
   // ---- Comprovante (opcional) ----
@@ -174,7 +192,7 @@ export async function getComprovanteUrl(
 ): Promise<{ url?: string; error?: string }> {
   const usuario = await requireScreen("financas");
   const t = await prisma.transacao.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     select: { comprovanteUrl: true },
   });
   if (!t?.comprovanteUrl) return { error: "Sem comprovante" };
@@ -186,27 +204,27 @@ export async function getComprovanteUrl(
 }
 
 export async function confirmarTransacao(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", "editar");
   await prisma.transacao.updateMany({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     data: { status: "pago", dataPagamento: meioDia(hojeLocal()) },
   });
   revalidatePath("/financas");
 }
 
 export async function cancelarTransacao(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", "editar");
   await prisma.transacao.updateMany({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     data: { status: "cancelado" },
   });
   revalidatePath("/financas");
 }
 
 export async function deleteTransacao(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", "excluir");
   await prisma.transacao.deleteMany({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
   });
   revalidatePath("/financas");
 }
@@ -214,7 +232,8 @@ export async function deleteTransacao(id: string) {
 // ---- Contas bancárias ----
 
 export async function createConta(formData: FormData) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", "criar");
+  if (isInvestidor(usuario)) throw new SemPermissao();
   const banco = String(formData.get("banco") ?? "").trim();
   if (!banco) return;
   await prisma.contaBancaria.create({
@@ -230,7 +249,8 @@ export async function createConta(formData: FormData) {
 }
 
 export async function deleteConta(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("financas", "excluir");
+  if (isInvestidor(usuario)) throw new SemPermissao();
   await prisma.contaBancaria.deleteMany({
     where: { id, locadoraId: usuario.locadoraId },
   });

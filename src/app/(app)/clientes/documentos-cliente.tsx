@@ -17,9 +17,12 @@ export interface DocItem {
 export function DocumentosCliente({
   clienteId,
   docs,
+  podeEditar = true,
 }: {
   clienteId: string;
   docs: DocItem[];
+  /** Sem permissão de editar o cliente: só vê e baixa. */
+  podeEditar?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
@@ -62,6 +65,7 @@ export function DocumentosCliente({
             if (f) enviar(f);
           }}
         />
+        {podeEditar && (
         <Button
           size="sm"
           variant="outline"
@@ -71,6 +75,7 @@ export function DocumentosCliente({
           <Upload className="h-4 w-4" />
           {pending ? "Enviando..." : "Enviar documento"}
         </Button>
+        )}
       </div>
 
       {erro && (
@@ -97,6 +102,8 @@ export function DocumentosCliente({
               >
                 {d.nome}
               </a>
+              {podeEditar && (
+                <>
               <CompartilharToggle
                 compartilhado={d.compartilhado}
                 onChange={(v) => compartilharDocumentoCliente(d.id, v)}
@@ -109,6 +116,8 @@ export function DocumentosCliente({
               >
                 <Trash2 className="h-4 w-4" />
               </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

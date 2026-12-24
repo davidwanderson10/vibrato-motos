@@ -3,7 +3,7 @@ import { startOfMonth, startOfDay, endOfDay, format } from "date-fns";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
-import { porVeiculoWhere, veiculoWhere, isInvestidor } from "@/lib/permissoes";
+import { porVeiculoWhere, veiculoWhere, isInvestidor, pode } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { MotoFilter, DonoTag } from "@/components/moto-filter";
 import { motoInfoSelect, toMotoOpt } from "@/lib/motos";
@@ -54,6 +54,9 @@ export default async function FinancasPage({
 }) {
   const usuario = await requireScreen("financas");
   const investidor = isInvestidor(usuario);
+  const podeCriar = pode(usuario, "financas", "criar");
+  const podeEditar = pode(usuario, "financas", "editar");
+  const podeExcluir = pode(usuario, "financas", "excluir");
   const escopo = porVeiculoWhere(usuario);
   const sp = await searchParams;
   const loc = usuario.locadoraId;
@@ -196,7 +199,7 @@ export default async function FinancasPage({
       orderBy: { banco: "asc" },
     }),
     prisma.locacao.findMany({
-      where: { locadoraId: loc },
+      where: { locadoraId: loc, ...porVeiculoWhere(usuario) },
       select: {
         id: true,
         veiculoId: true,
@@ -226,7 +229,7 @@ export default async function FinancasPage({
         action={
           <div className="flex gap-2">
             <ExcelButton href={`/api/export/financas?${exportQs.toString()}`} />
-            {!investidor && (
+            {!investidor && podeCriar && (
               <>
                 <ContasButton
                   contas={contas.map((c) => ({
@@ -238,13 +241,9 @@ export default async function FinancasPage({
                   }))}
                 />
                 <RetroativoButton />
-                <NovaTransacaoButton
-                  contas={contasOpt}
-                  locacoes={locacoesOpt}
-                  veiculos={veiculosOpt}
-                />
               </>
             )}
+            {podeCriar && <NovaTransacaoButton contas={contasOpt} locacoes={locacoesOpt} veiculos={veiculosOpt} />}
           </div>
         }
       />
@@ -458,12 +457,14 @@ export default async function FinancasPage({
                           { label: "Observação", value: t.observacao },
                         ]}
                       />
-                      {!investidor && (
+                      {(podeEditar || podeExcluir) && (
                         <RowActions
                           transacao={dto}
                           contas={contasOpt}
                           locacoes={locacoesOpt}
                           veiculos={veiculosOpt}
+                          podeEditar={podeEditar}
+                          podeExcluir={podeExcluir}
                         />
                       )}
                     </div>

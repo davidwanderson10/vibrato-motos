@@ -2,7 +2,7 @@ import { hojeLocal } from "@/lib/cobranca";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { canAccess } from "@/lib/permissoes";
+import { canAccess, porVeiculoWhere } from "@/lib/permissoes";
 import { manutencaoStatusLabel } from "@/lib/enums";
 import { gerarXlsx, respostaXlsx } from "@/lib/excel";
 
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const veiculo = sp.get("veiculo");
   const status = sp.get("status");
 
-  const where: Prisma.ManutencaoWhereInput = { locadoraId: usuario.locadoraId };
+  const where: Prisma.ManutencaoWhereInput = { locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) };
   if (veiculo) where.veiculoId = veiculo;
   if (["agendada", "em_andamento", "finalizada"].includes(status ?? ""))
     where.status = status as never;

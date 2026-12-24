@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao } from "@/lib/auth";
+import { clienteWhere, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { hojeLocal } from "@/lib/cobranca";
 import { chaveDia, inicioDoDia } from "@/lib/pagamentos";
@@ -188,7 +189,7 @@ export async function createLocacao(
   _prev: LocacaoFormState,
   formData: FormData,
 ): Promise<LocacaoFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "criar");
 
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -198,7 +199,7 @@ export async function createLocacao(
 
   // Garante que o veículo é da locadora e está disponível.
   const veiculo = await prisma.veiculo.findFirst({
-    where: { id: d.veiculoId, locadoraId: usuario.locadoraId },
+    where: { id: d.veiculoId, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
   });
   if (!veiculo) return { error: "Veículo não encontrado" };
   if (veiculo.status !== "disponivel" && d.status === "ativa") {
@@ -221,6 +222,7 @@ export async function createLocacao(
         const cliente = await tx.cliente.create({
           data: {
             locadoraId: usuario.locadoraId,
+            criadoPorId: usuario.id,
             nome: d.novoNome!.trim(),
             cpf: d.novoCpf,
             telefone: d.novoTelefone,
@@ -232,7 +234,7 @@ export async function createLocacao(
       } else {
         // valida que o cliente é da locadora
         const c = await tx.cliente.findFirst({
-          where: { id: clienteId!, locadoraId: usuario.locadoraId },
+          where: { id: clienteId!, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
           select: { id: true },
         });
         if (!c) throw new Error("Cliente inválido");
@@ -368,7 +370,7 @@ export async function updateLocacao(
   _prev: LocacaoFormState,
   formData: FormData,
 ): Promise<LocacaoFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "editar");
 
   const parsed = updateSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -377,18 +379,18 @@ export async function updateLocacao(
   const d = parsed.data;
 
   const existente = await prisma.locacao.findFirst({
-    where: { id: d.id, locadoraId: usuario.locadoraId },
+    where: { id: d.id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
   });
   if (!existente) return { error: "Locação não encontrada" };
 
   // Valida veículo e cliente pertencem à locadora.
   const [veic, cli] = await Promise.all([
     prisma.veiculo.findFirst({
-      where: { id: d.veiculoId, locadoraId: usuario.locadoraId },
+      where: { id: d.veiculoId, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
       select: { id: true },
     }),
     prisma.cliente.findFirst({
-      where: { id: d.clienteId, locadoraId: usuario.locadoraId },
+      where: { id: d.clienteId, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
       select: { id: true },
     }),
   ]);
@@ -514,9 +516,9 @@ async function alugueisAposDevolucao(locacaoId: string, data: string) {
 
 /** O que acontece se encerrar na data informada (mostrado antes de confirmar). */
 export async function previaEncerramento(id: string, data: string): Promise<PreviaEncerramento> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "editar");
   const locacao = await prisma.locacao.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     select: { id: true, dataInicio: true },
   });
   if (!locacao) return { erro: "Locação não encontrada.", aCancelar: [], pagosDepois: [] };
@@ -534,9 +536,9 @@ export async function previaEncerramento(id: string, data: string): Promise<Prev
  * Os já pagos não são mexidos.
  */
 export async function encerrarLocacao(id: string, data?: string): Promise<{ ok?: boolean; error?: string }> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "editar");
   const locacao = await prisma.locacao.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
   });
   if (!locacao) return { error: "Locação não encontrada." };
   const dia = data || hojeLocal();

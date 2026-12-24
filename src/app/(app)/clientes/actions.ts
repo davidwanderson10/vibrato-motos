@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao } from "@/lib/auth";
+import { clienteWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject, deleteObject } from "@/lib/storage";
 
@@ -72,13 +73,13 @@ export async function createCliente(
   _prev: ClienteFormState,
   formData: FormData,
 ): Promise<ClienteFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "criar");
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   await prisma.cliente.create({
-    data: { locadoraId: usuario.locadoraId, ...dadosCliente(parsed.data) },
+    data: { locadoraId: usuario.locadoraId, criadoPorId: usuario.id, ...dadosCliente(parsed.data) },
   });
   revalidatePath("/clientes");
   revalidatePath("/locacoes");
@@ -89,7 +90,7 @@ export async function updateCliente(
   _prev: ClienteFormState,
   formData: FormData,
 ): Promise<ClienteFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
 
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -99,7 +100,7 @@ export async function updateCliente(
 
   if (!d.id) return { error: "Cliente inválido" };
   await prisma.cliente.updateMany({
-    where: { id: d.id, locadoraId: usuario.locadoraId },
+    where: { id: d.id, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
     data: dadosCliente(d),
   });
 
@@ -121,12 +122,12 @@ const TIPOS_OK = [
 export async function uploadDocumento(
   formData: FormData,
 ): Promise<{ error?: string } | void> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
   const clienteId = String(formData.get("clienteId") ?? "");
   const arquivo = formData.get("arquivo");
 
   const cliente = await prisma.cliente.findFirst({
-    where: { id: clienteId, locadoraId: usuario.locadoraId },
+    where: { id: clienteId, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
     select: { id: true },
   });
   if (!cliente) return { error: "Cliente inválido" };
@@ -155,9 +156,9 @@ export async function uploadDocumento(
 
 /** Remove um documento (do storage e do banco). */
 export async function deleteDocumento(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
   const doc = await prisma.documentoCliente.findFirst({
-    where: { id, cliente: { locadoraId: usuario.locadoraId } },
+    where: { id, cliente: { locadoraId: usuario.locadoraId, ...clienteWhere(usuario) } },
     select: { id: true, chave: true, clienteId: true },
   });
   if (!doc) return;
@@ -173,9 +174,9 @@ export async function deleteDocumento(id: string) {
 
 /** Alterna entre ativo e ex-cliente rapidamente. */
 export async function toggleClienteStatus(id: string, novo: "ativo" | "ex_cliente") {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
   await prisma.cliente.updateMany({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
     data: { status: novo },
   });
   revalidatePath("/clientes");
@@ -184,9 +185,9 @@ export async function toggleClienteStatus(id: string, novo: "ativo" | "ex_client
 
 /** Mostra/esconde um documento do cliente no portal do locatário. */
 export async function compartilharDocumentoCliente(id: string, compartilhado: boolean) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
   const doc = await prisma.documentoCliente.findFirst({
-    where: { id, cliente: { locadoraId: usuario.locadoraId } },
+    where: { id, cliente: { locadoraId: usuario.locadoraId, ...clienteWhere(usuario) } },
     select: { id: true, clienteId: true },
   });
   if (!doc) return;
@@ -199,9 +200,9 @@ export async function compartilharDocumentoCliente(id: string, compartilhado: bo
  * novo aceite dos termos (quem aceitou antes pode não ter sido o locatário).
  */
 export async function resetarSenhaPortal(clienteId: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("clientes", "editar");
   await prisma.cliente.updateMany({
-    where: { id: clienteId, locadoraId: usuario.locadoraId },
+    where: { id: clienteId, locadoraId: usuario.locadoraId, ...clienteWhere(usuario) },
     data: {
       portalSenhaHash: null,
       portalTrocarSenha: true,

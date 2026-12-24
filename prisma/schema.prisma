@@ -171,26 +171,33 @@ model Locadora {
   contratosGerados         ContratoGerado[]
   cobrancasPix             CobrancaPix[]
   vencimentosLicenciamento VencimentoLicenciamento[]
+  investidores             Investidor[]
   parcelasIpva             ParcelaIpva[]
 
   @@map("locadora")
 }
 
 model Usuario {
-  id         String   @id @default(cuid())
-  locadoraId String   @map("locadora_id")
-  nome       String
-  email      String   @unique
-  senhaHash  String   @map("senha_hash")
-  telefone   String?
-  cargo      Cargo    @default(operador)
-  ativo      Boolean  @default(true)
-  permissoes String[] @default([]) // telas liberadas (usado p/ investidor)
-  criadoEm   DateTime @default(now()) @map("criado_em")
+  id                  String   @id @default(cuid())
+  locadoraId          String   @map("locadora_id")
+  nome                String
+  email               String   @unique
+  senhaHash           String   @map("senha_hash")
+  telefone            String?
+  cargo               Cargo    @default(operador)
+  ativo               Boolean  @default(true)
+  permissoes          String[] @default([]) // (antigo) telas liberadas p/ investidor; substituído por acessos
+  /// Permissões no formato "tela:acao" (acao = ver | criar | editar | excluir).
+  acessos             String[] @default([])
+  /// false = acesso total da equipe (como antes); true = vale a lista de acessos. Admin sempre total.
+  acessoPersonalizado Boolean  @default(false) @map("acesso_personalizado")
+  criadoEm            DateTime @default(now()) @map("criado_em")
 
-  locadora           Locadora  @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  locacoes           Locacao[] @relation("AtendenteLocacao")
-  veiculosInvestidor Veiculo[] @relation("Investidor")
+  locadora           Locadora    @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  locacoes           Locacao[]   @relation("AtendenteLocacao")
+  veiculosInvestidor Veiculo[]   @relation("Investidor")
+  investidor         Investidor? @relation("InvestidorUsuario")
+  clientesCriados    Cliente[]   @relation("ClienteCriadoPor")
 
   @@index([locadoraId])
   @@map("usuario")
@@ -232,7 +239,8 @@ model Veiculo {
   vendedor      String? // onde/de quem o veículo foi comprado
   propria       Boolean       @default(true) // false = de investidor/terceiro
   proprietario  String? // dono, quando não é própria (investidor) — texto livre
-  investidorId  String?       @map("investidor_id") // usuário investidor dono da moto
+  investidorId  String?       @map("investidor_id") // login do investidor dono (cópia de dono.usuarioId, mantida pelo app)
+  donoId        String?       @map("dono_id") // investidor dono da moto (cadastro de investidores)
   observacoes   String? // anotações/ocorrências
   licenciamento String? // LEGADO: "pago até" (aaaa-mm), antes do calendário. Só leitura.
   crlvChave     String?       @map("crlv_chave") // documento da moto (CRLV), sempre visível ao locatário
@@ -247,6 +255,7 @@ model Veiculo {
 
   locadora            Locadora             @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
   investidor          Usuario?             @relation("Investidor", fields: [investidorId], references: [id], onDelete: SetNull)
+  dono                Investidor?          @relation("DonoInvestidor", fields: [donoId], references: [id], onDelete: SetNull)
   locacoes            Locacao[]
   transacoes          Transacao[]
   documentos          DocumentoVeiculo[]
@@ -263,6 +272,7 @@ model Veiculo {
   @@index([locadoraId])
   @@index([status])
   @@index([investidorId])
+  @@index([donoId])
   @@map("veiculo")
 }
 
@@ -376,10 +386,12 @@ model Cliente {
   portalUltimoAcesso DateTime?     @map("portal_ultimo_acesso")
   portalFalhas       Int           @default(0) @map("portal_falhas")
   portalBloqueadoAte DateTime?     @map("portal_bloqueado_ate")
+  criadoPorId        String?       @map("criado_por_id") // quem cadastrou (investidor vê os que ele cadastrou)
   criadoEm           DateTime      @default(now()) @map("criado_em")
 
   locadora   Locadora           @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
   locacoes   Locacao[]
+  criadoPor  Usuario?           @relation("ClienteCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   documentos DocumentoCliente[]
 
   @@index([locadoraId])
@@ -733,4 +745,25 @@ model TarefaAgendada {
   ultimaEm DateTime @map("ultima_em")
 
   @@map("tarefa_agendada")
+}
+
+/// Investidor dono de motos. Pode ter (ou não) um login no app (usuário com cargo investidor).
+model Investidor {
+  id          String   @id @default(cuid())
+  locadoraId  String   @map("locadora_id")
+  nome        String
+  cpfCnpj     String?  @map("cpf_cnpj")
+  telefone    String?
+  email       String?
+  observacoes String?
+  ativo       Boolean  @default(true)
+  usuarioId   String?  @unique @map("usuario_id")
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  locadora Locadora  @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  usuario  Usuario?  @relation("InvestidorUsuario", fields: [usuarioId], references: [id], onDelete: SetNull)
+  veiculos Veiculo[] @relation("DonoInvestidor")
+
+  @@index([locadoraId])
+  @@map("investidor")
 }

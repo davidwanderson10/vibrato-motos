@@ -12,6 +12,8 @@ import { formaPagamentoLabel } from "@/lib/enums";
 import { calcularAtraso, hojeLocal, type RegraAtraso } from "@/lib/cobranca";
 
 export interface ReceberProps {
+  /** Sem permissão de editar o Checklist: só mostra a situação. */
+  somenteLeitura?: boolean;
   locacaoId: string;
   dia: string; // yyyy-mm-dd
   clienteNome: string;
@@ -48,6 +50,7 @@ export function ReceberPagamento(props: ReceberProps) {
     regra,
     pendente = 0,
     variant = "row",
+    somenteLeitura = false,
   } = props;
   const valorSugerido = recebido || atrasoTotal == null ? valorEsperado : String(atrasoTotal);
   const obsSugerida = recebido ? recebidoObs : atrasoObs;
@@ -83,6 +86,7 @@ export function ReceberPagamento(props: ReceberProps) {
   }
 
   function abrir() {
+    if (somenteLeitura) return;
     // (re)inicializa os campos ao abrir
     setValor(recebidoValor ?? valorSugerido);
     setData(recebidoData ?? hoje());
@@ -157,6 +161,8 @@ export function ReceberPagamento(props: ReceberProps) {
         {formatBRL(recebidoValor)}
         {comAjuste && <span className="text-xs">(ajustado)</span>}
       </button>
+    ) : somenteLeitura ? (
+      <span className="text-sm text-muted">Em aberto</span>
     ) : (
       <Button size="sm" variant="outline" onClick={abrir} disabled={pending}>
         Receber

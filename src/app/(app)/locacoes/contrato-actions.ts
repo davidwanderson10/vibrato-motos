@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { startOfMonth, endOfMonth } from "date-fns";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao } from "@/lib/auth";
+import { porVeiculoWhere } from "@/lib/permissoes";
 import { uploadObject, getObjectBuffer, presignedGetUrl } from "@/lib/storage";
 import {
   montarMarcadores,
@@ -125,9 +126,9 @@ function enderecoCompleto(c: {
 export async function carregarContrato(
   locacaoId: string,
 ): Promise<ContratoInicial | { error: string }> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "editar");
   const loc = await prisma.locacao.findFirst({
-    where: { id: locacaoId, locadoraId: usuario.locadoraId },
+    where: { id: locacaoId, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     include: { cliente: true, veiculo: { include: { modelosContrato: { select: { id: true } } } } },
   });
   if (!loc) return { error: "Locação não encontrada" };
@@ -271,7 +272,7 @@ export async function gerarContrato(
   _prev: GerarContratoState,
   formData: FormData,
 ): Promise<GerarContratoState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("locacoes", "editar");
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
@@ -280,7 +281,7 @@ export async function gerarContrato(
 
   const [loc, modelo] = await Promise.all([
     prisma.locacao.findFirst({
-      where: { id: d.locacaoId, locadoraId: usuario.locadoraId },
+      where: { id: d.locacaoId, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
       select: { id: true, veiculoId: true, clienteId: true },
     }),
     prisma.modeloContrato.findFirst({

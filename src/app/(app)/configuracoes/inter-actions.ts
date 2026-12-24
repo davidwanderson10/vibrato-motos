@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requireConfigEmpresa } from "@/lib/auth";
 import {
   testarConexao,
   configurarWebhook,
@@ -36,7 +36,7 @@ async function chave(locadoraId: string): Promise<string | null> {
 
 /** Testa as credenciais e mostra se o aviso automático (webhook) está ligado. */
 export async function verificarInter(): Promise<StatusInter> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const base: StatusInter = { configurado: interConfigurado(), faltando: interFaltando(), ambiente: interAmbiente() };
   if (!base.configurado) return base;
   try {
@@ -63,7 +63,7 @@ export async function verificarInter(): Promise<StatusInter> {
 
 /** Cadastra no Inter a URL de aviso de Pix recebido desta aplicação. */
 export async function ativarWebhookInter(): Promise<{ ok: boolean; erro?: string }> {
-  const usuario = await requireStaff();
+  const usuario = await requireConfigEmpresa();
   const k = await chave(usuario.locadoraId);
   if (!k) return { ok: false, erro: "Cadastre a chave Pix em Cobrança de aluguel." };
   try {

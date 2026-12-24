@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/auth";
+import { requirePermissao } from "@/lib/auth";
+import { porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { parseDateOnly } from "@/lib/utils";
 import { uploadObject, deleteObject } from "@/lib/storage";
 
@@ -44,7 +45,7 @@ export async function saveManutencao(
   _prev: ManutencaoFormState,
   formData: FormData,
 ): Promise<ManutencaoFormState> {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("manutencoes", formData.get("id") ? "editar" : "criar");
 
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -53,7 +54,7 @@ export async function saveManutencao(
   const d = parsed.data;
 
   const veiculo = await prisma.veiculo.findFirst({
-    where: { id: d.veiculoId, locadoraId: usuario.locadoraId },
+    where: { id: d.veiculoId, locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
     select: { id: true },
   });
   if (!veiculo) return { error: "Moto inválida" };
@@ -92,7 +93,7 @@ export async function saveManutencao(
     manutencaoId = await prisma.$transaction(async (tx) => {
       if (d.id) {
         const existente = await tx.manutencao.findFirst({
-          where: { id: d.id, locadoraId: usuario.locadoraId },
+          where: { id: d.id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
           select: { id: true, transacaoId: true },
         });
         if (!existente) throw new Error("Manutenção não encontrada");
@@ -172,9 +173,9 @@ export async function saveManutencao(
 }
 
 export async function deleteDocumentoManutencao(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("manutencoes", "editar");
   const doc = await prisma.documentoManutencao.findFirst({
-    where: { id, manutencao: { locadoraId: usuario.locadoraId } },
+    where: { id, manutencao: { locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) } },
     select: { id: true, chave: true },
   });
   if (!doc) return;
@@ -188,9 +189,9 @@ export async function deleteDocumentoManutencao(id: string) {
 }
 
 export async function deleteManutencao(id: string) {
-  const usuario = await requireStaff();
+  const usuario = await requirePermissao("manutencoes", "excluir");
   const m = await prisma.manutencao.findFirst({
-    where: { id, locadoraId: usuario.locadoraId },
+    where: { id, locadoraId: usuario.locadoraId, ...porVeiculoWhere(usuario) },
     select: { id: true, transacaoId: true, documentos: { select: { chave: true } } },
   });
   if (!m) return;

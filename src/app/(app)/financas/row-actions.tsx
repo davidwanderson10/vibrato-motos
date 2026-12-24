@@ -21,11 +21,15 @@ export function RowActions({
   contas,
   locacoes,
   veiculos,
+  podeEditar = true,
+  podeExcluir = true,
 }: {
   transacao: TransacaoDTO;
   contas: Opcao[];
   locacoes: Opcao[];
   veiculos: Opcao[];
+  podeEditar?: boolean;
+  podeExcluir?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [confirmDel, setConfirmDel] = useState(false);
@@ -39,7 +43,7 @@ export function RowActions({
 
   return (
     <div className="flex items-center justify-end gap-1">
-      {transacao.status === "pendente" && (
+      {podeEditar && transacao.status === "pendente" && (
         <Button
           size="sm"
           variant="ghost"
@@ -50,7 +54,7 @@ export function RowActions({
           <Check className="h-4 w-4 text-success" />
         </Button>
       )}
-      {transacao.status !== "cancelado" && (
+      {podeEditar && transacao.status !== "cancelado" && (
         <Button
           size="sm"
           variant="ghost"
@@ -61,21 +65,14 @@ export function RowActions({
           <Ban className="h-4 w-4 text-warning" />
         </Button>
       )}
-      <EditarTransacaoButton
-        transacao={transacao}
-        contas={contas}
-        locacoes={locacoes}
-        veiculos={veiculos}
-      />
-      <Button
-        size="sm"
-        variant="ghost"
-        title="Excluir"
-        disabled={pending}
-        onClick={() => setConfirmDel(true)}
-      >
-        <Trash2 className="h-4 w-4 text-danger" />
-      </Button>
+      {podeEditar && (
+        <EditarTransacaoButton transacao={transacao} contas={contas} locacoes={locacoes} veiculos={veiculos} />
+      )}
+      {podeExcluir && (
+        <Button size="sm" variant="ghost" title="Excluir" disabled={pending} onClick={() => setConfirmDel(true)}>
+          <Trash2 className="h-4 w-4 text-danger" />
+        </Button>
+      )}
 
       <Modal
         open={confirmDel}

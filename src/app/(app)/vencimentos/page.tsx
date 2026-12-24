@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { isInvestidor, pode, veiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Table, Thead, Th, Tr, Td, EmptyState } from "@/components/ui/table";
@@ -46,8 +47,9 @@ export default async function VencimentosPage({
   const [licRows, ipvaRows, todos] = await Promise.all([
     prisma.vencimentoLicenciamento.findMany({ where: { locadoraId: usuario.locadoraId, ano } }),
     prisma.parcelaIpva.findMany({ where: { locadoraId: usuario.locadoraId, ano } }),
-    vencimentosDasMotos(usuario.locadoraId),
+    vencimentosDasMotos(usuario.locadoraId, { veiculoWhere: veiculoWhere(usuario) }),
   ]);
+  const podeEditar = pode(usuario, "vencimentos", "editar");
 
   const lic: Record<number, string> = {};
   for (const l of licRows) lic[l.final] = chaveDia(l.vencimento);
@@ -60,7 +62,7 @@ export default async function VencimentosPage({
   // Motos e o que vence no ano escolhido.
   const doAno = todos.filter((v) => v.ano === ano);
   const motos = await prisma.veiculo.findMany({
-    where: { locadoraId: usuario.locadoraId },
+    where: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario) },
     select: { id: true, placa: true, marca: true, modelo: true },
     orderBy: { placa: "asc" },
   });
@@ -91,7 +93,9 @@ export default async function VencimentosPage({
       </div>
 
       <h2 className="mb-2 text-sm font-semibold text-muted">Datas de vencimento de {ano}</h2>
-      <CalendarioForm key={ano} ano={ano} lic={lic} ipva={ipva} sugestao={sugestao} />
+      {podeEditar && !isInvestidor(usuario) && (
+        <CalendarioForm key={ano} ano={ano} lic={lic} ipva={ipva} sugestao={sugestao} />
+      )}
 
       <h2 className="mb-2 mt-8 text-sm font-semibold text-muted">Motos em {ano}</h2>
       {motos.length === 0 ? (
@@ -145,7 +149,13 @@ export default async function VencimentosPage({
                     <Situacao v={v} />
                   </Td>
                   <Td className="text-right">
-                    <MarcarPago item={v} compacto />
+                    {podeEditar ? (
+                      <MarcarPago item={v} compacto />
+                    ) : v.pagoEm ? (
+                      <span className="text-sm text-success">Pago em {dataBR(v.pagoEm)}</span>
+                    ) : (
+                      <span className="text-sm text-muted">Em aberto</span>
+                    )}
                   </Td>
                 </Tr>
               ));

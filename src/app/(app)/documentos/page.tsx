@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
-import { isInvestidor, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
+import { pode, porVeiculoWhere, veiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,9 @@ export default async function DocumentosPage({
   searchParams: Promise<SP>;
 }) {
   const usuario = await requireScreen("documentos");
-  const investidor = isInvestidor(usuario);
+  const podeCriar = pode(usuario, "documentos", "criar");
+  const podeEditar = pode(usuario, "documentos", "editar");
+  const podeExcluir = pode(usuario, "documentos", "excluir");
   const loc = usuario.locadoraId;
   const sp = await searchParams;
 
@@ -49,7 +51,7 @@ export default async function DocumentosPage({
       orderBy: { placa: "asc" },
     }),
     prisma.locacao.findMany({
-      where: { locadoraId: loc },
+      where: { locadoraId: loc, ...porVeiculoWhere(usuario) },
       select: {
         id: true,
         cliente: { select: { nome: true } },
@@ -75,9 +77,7 @@ export default async function DocumentosPage({
         title="Documentos"
         subtitle="Repositório de documentos vinculados a motos e/ou locações"
         action={
-          !investidor ? (
-            <UploadDocumentoButton veiculos={veiculosOpt} locacoes={locacoesOpt} />
-          ) : undefined
+          podeCriar ? <UploadDocumentoButton veiculos={veiculosOpt} locacoes={locacoesOpt} /> : undefined
         }
       />
 
@@ -106,7 +106,7 @@ export default async function DocumentosPage({
       {documentos.length === 0 ? (
         <EmptyState>
           Nenhum documento.{" "}
-          {!investidor && (
+          {podeCriar && (
             <>
               Clique em <strong>Novo documento</strong> para enviar arquivos.
             </>
@@ -149,14 +149,14 @@ export default async function DocumentosPage({
                   {formatDate(d.criadoEm)}
                 </Td>
                 <Td>
-                  {investidor ? (
+                  {!podeEditar ? (
                     <span className="text-xs text-muted">{d.compartilhado ? "Locatário vê" : "Privado"}</span>
                   ) : (
                     <CompartilharDocumento id={d.id} compartilhado={d.compartilhado} />
                   )}
                 </Td>
                 <Td>
-                  <DocumentoRowActions id={d.id} podeExcluir={!investidor} />
+                  <DocumentoRowActions id={d.id} podeExcluir={podeExcluir} />
                 </Td>
               </Tr>
             ))}

@@ -20,7 +20,7 @@ import { formatBRL, formatDate } from "@/lib/utils";
 import { EditarLimitado } from "../editar-limitado";
 import { DocumentosVeiculo } from "../documentos-veiculo";
 import { chaveModelo } from "@/lib/portal-dados";
-import { isInvestidor } from "@/lib/permissoes";
+import { pode } from "@/lib/permissoes";
 import { hojeLocal } from "@/lib/cobranca";
 import { vencimentosDasMotos, finalDaPlaca, DIAS_AVISO, type Vencimento } from "@/lib/vencimentos";
 import { MarcarPago } from "../../vencimentos/marcar-pago";
@@ -84,7 +84,8 @@ export default async function VeiculoDetalhePage({
     (v) => v.ano >= anoAtual || !v.pagoEm,
   );
   const final = finalDaPlaca(veiculo.placa);
-  const podeMarcar = !isInvestidor(usuario);
+  const podeMarcar = pode(usuario, "vencimentos", "editar");
+  const podeEditar = pode(usuario, "frota", "editar");
 
   const [fotoUrl, crlvUrl] = await Promise.all([
     fotoModelo ? presignedGetUrl(fotoModelo.chave).catch(() => null) : null,
@@ -151,21 +152,23 @@ export default async function VeiculoDetalhePage({
               value={
                 veiculo.propria
                   ? "Da locadora"
-                  : `Investidor${veiculo.investidor?.nome ? `: ${veiculo.investidor.nome}` : veiculo.proprietario ? `: ${veiculo.proprietario}` : ""}`
+                  : `Investidor${veiculo.proprietario ? `: ${veiculo.proprietario}` : veiculo.investidor?.nome ? `: ${veiculo.investidor.nome}` : ""}`
               }
             />
           </CardContent>
         </Card>
 
         <div className="space-y-6 lg:col-span-2">
-          <EditarLimitado
-            id={veiculo.id}
-            valorFipe={veiculo.valorFipe?.toString() ?? null}
-            kmAtual={veiculo.kmAtual}
-            observacoes={veiculo.observacoes}
-          />
+          {podeEditar && (
+            <EditarLimitado
+              id={veiculo.id}
+              valorFipe={veiculo.valorFipe?.toString() ?? null}
+              kmAtual={veiculo.kmAtual}
+              observacoes={veiculo.observacoes}
+            />
+          )}
 
-          <RastreioCard veiculoId={veiculo.id} completo={!isInvestidor(usuario)} />
+          <RastreioCard veiculoId={veiculo.id} completo={pode(usuario, "rastreamento")} />
 
           <Card>
             <CardHeader>
@@ -213,7 +216,7 @@ export default async function VeiculoDetalhePage({
           </Card>
 
           <div>
-            <DocumentosVeiculo veiculoId={veiculo.id} docs={docs} />
+            <DocumentosVeiculo veiculoId={veiculo.id} docs={docs} podeEditar={podeEditar} />
           </div>
 
           <div>

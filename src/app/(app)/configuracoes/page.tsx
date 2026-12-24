@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
-import { isInvestidor } from "@/lib/permissoes";
+import { podeConfigurarEmpresa } from "@/lib/permissoes";
 import { presignedGetUrl } from "@/lib/storage";
 import { PageHeader } from "@/components/app-shell/page-header";
 import {
@@ -21,7 +21,8 @@ export const maxDuration = 60;
 
 export default async function ConfiguracoesPage() {
   const usuario = await requireUser();
-  const investidor = isInvestidor(usuario);
+  // Sem acesso às configurações da empresa: só a própria conta.
+  const investidor = !podeConfigurarEmpresa(usuario);
 
   const locadora = await prisma.locadora.findUniqueOrThrow({
     where: { id: usuario.locadoraId },

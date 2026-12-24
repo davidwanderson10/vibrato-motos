@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MapPin, Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
+import { isInvestidor, veiculoWhere } from "@/lib/permissoes";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -77,7 +78,7 @@ export default async function RastreamentoPage({
   const contas = contasRM();
 
   const veiculos = await prisma.veiculo.findMany({
-    where: { locadoraId: usuario.locadoraId, tipo: "moto", status: { notIn: ["perda_total"] } },
+    where: { locadoraId: usuario.locadoraId, ...veiculoWhere(usuario), tipo: "moto", status: { notIn: ["perda_total"] } },
     select: {
       id: true,
       placa: true,
@@ -177,7 +178,7 @@ export default async function RastreamentoPage({
               ? `Dados da RM atualizados ${ha(ultimaSync)}`
               : "Ainda sem dados da RM"
         }
-        action={contas.length > 0 ? <AtualizarRastreio /> : undefined}
+        action={contas.length > 0 && !isInvestidor(usuario) ? <AtualizarRastreio /> : undefined}
       />
 
       {contas.length === 0 ? (
