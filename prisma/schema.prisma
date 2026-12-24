@@ -725,3 +725,12 @@ model RastreioDia {
   @@index([dia])
   @@map("rastreio_dia")
 }
+
+/// Controle de tarefas que rodam sozinhas (ex.: sincronização automática com a RM),
+/// para não rodarem duas vezes ao mesmo tempo nem antes do intervalo.
+model TarefaAgendada {
+  nome     String   @id
+  ultimaEm DateTime @map("ultima_em")
+
+  @@map("tarefa_agendada")
+}

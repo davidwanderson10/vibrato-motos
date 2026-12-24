@@ -6,6 +6,9 @@ import type { VeiculoStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { contasRM, dataRM, listarVeiculosRM, placaNormal, type ContaRM, type VeiculoRM } from "@/lib/rm";
 
+/** Nome da tarefa de sincronização em tarefa_agendada. */
+export const TAREFA_SYNC = "rm-sync";
+
 const num = (v: string | undefined, padrao: number) => (v && Number.isFinite(Number(v)) ? Number(v) : padrao);
 
 /** Limites (horas), ajustáveis por variável de ambiente. */
@@ -82,7 +85,7 @@ interface Candidato {
   v: VeiculoRM;
 }
 
-export async function sincronizarRM(origem: "cron" | "manual"): Promise<ResultadoSync> {
+export async function sincronizarRM(origem: "cron" | "manual" | "auto"): Promise<ResultadoSync> {
   const contas = contasRM();
   const agora = Date.now();
   const resultado: ResultadoSync = { contas: [], frotaSemRastreio: [], duplicadas: [] };
@@ -264,6 +267,12 @@ export async function sincronizarRM(origem: "cron" | "manual"): Promise<Resultad
     where: { criadoEm: { lt: new Date(agora - LIMITES.retencaoDias * 864e5) } },
   });
   await prisma.rastreioExecucao.deleteMany({ where: { criadoEm: { lt: new Date(agora - 30 * 864e5) } } });
+  // Conta como "última sincronização" para a atualização automática esperar o intervalo.
+  await prisma.tarefaAgendada.upsert({
+    where: { nome: TAREFA_SYNC },
+    create: { nome: TAREFA_SYNC, ultimaEm: new Date() },
+    update: { ultimaEm: new Date() },
+  });
 
   return resultado;
 }

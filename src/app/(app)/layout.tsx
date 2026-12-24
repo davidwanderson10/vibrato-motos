@@ -3,6 +3,10 @@ import { Sidebar } from "@/components/app-shell/sidebar";
 import { Sininho } from "@/components/app-shell/sininho";
 import { isInvestidor } from "@/lib/permissoes";
 import { buscarAlertas } from "@/lib/alertas";
+import { sincronizarSeAtrasado } from "@/lib/rastreio-auto";
+
+// Dá tempo para a sincronização automática com a RM, que roda depois da página entregue.
+export const maxDuration = 60;
 
 export default async function AppLayout({
   children,
@@ -10,6 +14,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const usuario = await requireUser();
+  sincronizarSeAtrasado();
 
   // Sininho de alertas: só para a equipe (investidor não vê pendências da locadora).
   const alertas = isInvestidor(usuario) ? null : await buscarAlertas(usuario.locadoraId);
