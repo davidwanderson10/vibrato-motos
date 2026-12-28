@@ -88,7 +88,7 @@ export function telefoneWhatsApp(tel: string | null | undefined): string | null 
   return null;
 }
 
-const dataBR = (iso: string) => iso.split("-").reverse().join("/");
+export const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Observação que identifica os encargos em aberto de um aluguel (aaaa-mm-dd). */
 export function marcaEncargos(dia: string): string {

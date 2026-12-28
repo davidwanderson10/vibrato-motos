@@ -12,6 +12,8 @@ import {
   SenhaForm,
 } from "./forms";
 import { ModelosContrato } from "./modelos-contrato";
+import { BackupCard } from "./backup-card";
+import { isAdmin } from "@/lib/permissoes";
 import { InterCard } from "./inter-card";
 import { RmCard } from "./rm-card";
 import { statusRM } from "./rm-actions";
@@ -99,6 +101,11 @@ export default async function ConfiguracoesPage() {
         {!investidor && (
           <div className="lg:col-span-2">
             <ModelosContrato modelos={modelos} marcadores={MARCADORES} />
+          </div>
+        )}
+        {isAdmin(usuario) && (
+          <div className="lg:col-span-2">
+            <BackupCard />
           </div>
         )}
         <PerfilForm nomeAtual={usuario.nome} />

@@ -447,15 +447,16 @@ model Locacao {
   dataEncerramento     DateTime?           @map("data_encerramento")
   criadoEm             DateTime            @default(now()) @map("criado_em")
 
-  locadora       Locadora         @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
-  veiculo        Veiculo          @relation(fields: [veiculoId], references: [id])
-  cliente        Cliente          @relation(fields: [clienteId], references: [id])
-  atendente      Usuario?         @relation("AtendenteLocacao", fields: [atendenteId], references: [id])
-  modeloContrato ModeloContrato?  @relation("ModeloDaLocacao", fields: [modeloContratoId], references: [id], onDelete: SetNull)
-  transacoes     Transacao[]
-  documentos     Documento[]
-  contratos      ContratoGerado[]
-  cobrancasPix   CobrancaPix[]
+  locadora          Locadora          @relation(fields: [locadoraId], references: [id], onDelete: Cascade)
+  veiculo           Veiculo           @relation(fields: [veiculoId], references: [id])
+  cliente           Cliente           @relation(fields: [clienteId], references: [id])
+  atendente         Usuario?          @relation("AtendenteLocacao", fields: [atendenteId], references: [id])
+  modeloContrato    ModeloContrato?   @relation("ModeloDaLocacao", fields: [modeloContratoId], references: [id], onDelete: SetNull)
+  transacoes        Transacao[]
+  documentos        Documento[]
+  contratos         ContratoGerado[]
+  cobrancasPix      CobrancaPix[]
+  cobrancasEnviadas CobrancaEnviada[]
 
   @@index([locadoraId])
   @@index([status])
@@ -784,4 +785,21 @@ model AlertaDispensado {
   @@id([usuarioId, chave])
   @@index([criadoEm])
   @@map("alerta_dispensado")
+}
+
+/// Régua de cobrança: registra qual etapa (D+1, D+3, D+7) já foi disparada para
+/// cada vencimento atrasado, para não aparecer de novo na lista.
+model CobrancaEnviada {
+  id           String   @id @default(cuid())
+  locadoraId   String   @map("locadora_id")
+  locacaoId    String   @map("locacao_id")
+  dia          String // AAAA-MM-DD do vencimento
+  etapa        Int // 1, 3 ou 7 (dias de atraso)
+  enviadaEm    DateTime @default(now()) @map("enviada_em")
+  enviadaPorId String?  @map("enviada_por_id")
+  locacao      Locacao  @relation(fields: [locacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([locacaoId, dia, etapa])
+  @@index([locadoraId])
+  @@map("cobranca_enviada")
 }

@@ -21,6 +21,8 @@ export const LIMITES = {
   movimentoRecenteMin: 30, // posição de no máximo 30 min atrás
   snapshotMinutos: 60, // grava leitura repetida no máximo 1x por hora
   retencaoDias: 90,
+  horasParadaLocacao: num(process.env.RM_HORAS_PARADA_LOCACAO, 48), // moto alugada sem movimento
+  kmSemanaAlto: num(process.env.RM_KM_SEMANA_ALTO, 1200), // uso muito acima da média
 };
 
 export type Situacao = "rastreando" | "sem_posicao" | "gps_ruim" | "sem_rastreador";
@@ -344,6 +346,22 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
     where: { locadoraId },
     include: { veiculo: { select: { id: true, placa: true, status: true, rmConta: true } } },
   });
+
+  // Alertas finos extras: moto parada muito tempo com locação ativa e moto rodando
+  // muito acima da média da semana. Pré-busca as locações ativas e os RastreioDia
+  // dos últimos 7 dias uma vez só.
+  const ativas = await prisma.locacao.findMany({
+    where: { locadoraId, status: "ativa" },
+    select: { veiculoId: true, cliente: { select: { nome: true } } },
+  });
+  const porMotoAtiva = new Map(ativas.map((l) => [l.veiculoId, l]));
+  const inicio7 = new Date(agora - 7 * 24 * 36e5);
+  const dias7 = await prisma.rastreioDia.findMany({
+    where: { veiculoId: { in: [...porMotoAtiva.keys(), ...status.map((s) => s.veiculo.id)] }, dia: { gte: inicio7 } },
+    select: { veiculoId: true, km: true },
+  });
+  const kmSemana = new Map<string, number>();
+  for (const d of dias7) kmSemana.set(d.veiculoId, (kmSemana.get(d.veiculoId) ?? 0) + d.km);
   for (const s of status) {
     const v = s.veiculo;
     if (FORA.includes(v.status)) continue;
@@ -364,6 +382,31 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
         href,
       });
     }
+    // Moto alugada sem sinal de movimento há mais de N horas: pode ter parado há
+    // tempo demais (chave perdida, desaparecido, moto abandonada).
+    const ativa = porMotoAtiva.get(v.id);
+    if (ativa && h !== null && h >= LIMITES.horasParadaLocacao && s.situacao === "rastreando") {
+      out.push({
+        id: `rm-paradaloc-${v.id}-${s.posicaoEm?.getTime() ?? 0}`,
+        titulo: `Moto alugada sem movimento · ${v.placa}`,
+        detalhe: `Sem reportar nova posição há ${horasTxt(h)} · ${ativa.cliente.nome}${s.endereco ? ` · ${s.endereco}` : ""}`,
+        critico: h >= LIMITES.horasParadaLocacao * 2,
+        href,
+      });
+    }
+
+    // Moto rodando muito acima do normal nos últimos 7 dias.
+    const km7 = kmSemana.get(v.id) ?? 0;
+    if (km7 >= LIMITES.kmSemanaAlto) {
+      out.push({
+        id: `rm-kmalto-${v.id}-${Math.round(km7)}`,
+        titulo: `Uso acima do normal · ${v.placa}`,
+        detalhe: `${Math.round(km7)} km rodados nos últimos 7 dias (acima de ${LIMITES.kmSemanaAlto} km)`,
+        critico: false,
+        href,
+      });
+    }
+
     if (cerca && s.lat != null && s.lon != null && s.situacao === "rastreando") {
       const d = distanciaKm(cerca.lat, cerca.lng, s.lat, s.lon);
       if (d > cerca.raio) {
