@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireScreen } from "@/lib/auth";
 import { veiculoWhere } from "@/lib/permissoes";
+import { historicoMesAMes } from "@/lib/rentabilidade";
 import { presignedGetUrl } from "@/lib/storage";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,6 +92,12 @@ export default async function VeiculoDetalhePage({
     fotoModelo ? presignedGetUrl(fotoModelo.chave).catch(() => null) : null,
     veiculo.crlvChave ? presignedGetUrl(veiculo.crlvChave).catch(() => null) : null,
   ]);
+
+  const podeFinancas = pode(usuario, "financas");
+  const historico = podeFinancas ? await historicoMesAMes(usuario.locadoraId, veiculo.id) : [];
+  const totReceita = historico.reduce((s, m) => s + m.receita, 0);
+  const totDespesa = historico.reduce((s, m) => s + m.despesa, 0);
+  const totDias = historico.reduce((s, m) => s + m.diasOcupada, 0);
 
   return (
     <>
@@ -218,6 +225,60 @@ export default async function VeiculoDetalhePage({
           <div>
             <DocumentosVeiculo veiculoId={veiculo.id} docs={docs} podeEditar={podeEditar} />
           </div>
+
+          {podeFinancas && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Financeiro — últimos 12 meses</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="mb-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                  <div>
+                    <p className="text-xs uppercase text-muted">Receita</p>
+                    <p className="text-lg font-semibold text-success">{formatBRL(totReceita)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase text-muted">Despesa</p>
+                    <p className="text-lg font-semibold text-danger">{formatBRL(totDespesa)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase text-muted">Lucro</p>
+                    <p className={`text-lg font-semibold ${totReceita - totDespesa >= 0 ? "text-success" : "text-danger"}`}>
+                      {formatBRL(totReceita - totDespesa)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase text-muted">Dias ocupada</p>
+                    <p className="text-lg font-semibold">{totDias}</p>
+                  </div>
+                </div>
+                <Table>
+                  <Thead>
+                    <tr>
+                      <Th>Mês</Th>
+                      <Th className="text-right">Dias ocupada</Th>
+                      <Th className="text-right">Receita</Th>
+                      <Th className="text-right">Despesa</Th>
+                      <Th className="text-right">Lucro</Th>
+                    </tr>
+                  </Thead>
+                  <tbody>
+                    {historico.map((m) => (
+                      <Tr key={m.mes}>
+                        <Td>{m.mes.split("-").reverse().join("/")}</Td>
+                        <Td className="text-right">{m.diasOcupada}</Td>
+                        <Td className="text-right">{formatBRL(m.receita)}</Td>
+                        <Td className="text-right">{formatBRL(m.despesa)}</Td>
+                        <Td className={`text-right font-medium ${m.lucro >= 0 ? "text-success" : "text-danger"}`}>
+                          {formatBRL(m.lucro)}
+                        </Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
 
           <div>
             <h3 className="mb-2 text-sm font-semibold text-muted">
