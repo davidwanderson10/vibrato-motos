@@ -1,8 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { addDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { formatBRL, formatDate, parseDateOnly } from "@/lib/utils";
-import { montarRegua } from "@/app/(app)/cobrar/regua";
+import { montarRegua, ETAPAS } from "@/app/(app)/cobrar/regua";
+import { vencimentosDasMotos, tituloVencimento } from "@/lib/vencimentos";
+import { alertasRastreio } from "@/lib/rastreio";
+import { distanciaKm } from "@/lib/geo";
+import { chaveDia } from "@/lib/pagamentos";
 import { gerarTokenUpload } from "./upload-token";
 import { registrarAgenteLog } from "./log";
 import type { UsuarioComLocadora } from "./auth";
@@ -97,6 +102,17 @@ const consultarMoto: Tool<z.ZodObject<{ placa: z.ZodString }>> = {
     const v = await acharVeiculo(usuario, placa);
     if (!v) return { encontrado: false, mensagem: `Nenhuma moto com placa "${placa}".` };
     const loc = v.locacoes[0];
+    const [ultimaManut, rastreio] = await Promise.all([
+      prisma.manutencao.findFirst({
+        where: { locadoraId: usuario.locadoraId, veiculoId: v.id },
+        orderBy: { data: "desc" },
+        select: { data: true, descricao: true, valor: true, kmVeiculo: true },
+      }),
+      prisma.rastreioStatus.findUnique({
+        where: { veiculoId: v.id },
+        select: { situacao: true, posicaoEm: true, lat: true, lon: true, odometroKm: true, ignicao: true, endereco: true },
+      }),
+    ]);
     return {
       encontrado: true,
       placa: v.placa,
@@ -117,6 +133,20 @@ const consultarMoto: Tool<z.ZodObject<{ placa: z.ZodString }>> = {
             proximoPagamento: loc.dataProximoPagamento ? ymd(loc.dataProximoPagamento) : null,
           }
         : null,
+      ultimaManutencao: ultimaManut
+        ? { data: ymd(ultimaManut.data), descricao: ultimaManut.descricao, valor: Number(ultimaManut.valor), km: ultimaManut.kmVeiculo }
+        : null,
+      rastreio: rastreio
+        ? {
+            situacao: rastreio.situacao,
+            posicaoEm: rastreio.posicaoEm?.toISOString() ?? null,
+            lat: rastreio.lat,
+            lon: rastreio.lon,
+            endereco: rastreio.endereco,
+            odometroKm: rastreio.odometroKm,
+            ignicao: rastreio.ignicao,
+          }
+        : null,
     };
   },
 };
@@ -131,6 +161,21 @@ const consultarCliente: Tool<z.ZodObject<{ termo: z.ZodString }>> = {
   async run(usuario, { termo }) {
     const c = await acharCliente(usuario, termo);
     if (!c) return { encontrado: false };
+    const [todas, totPago, totAberto] = await Promise.all([
+      prisma.locacao.findMany({
+        where: { locadoraId: usuario.locadoraId, clienteId: c.id },
+        orderBy: { dataInicio: "desc" },
+        select: { id: true, status: true, valorAluguel: true, dataInicio: true, veiculo: { select: { placa: true } } },
+      }),
+      prisma.transacao.aggregate({
+        where: { locadoraId: usuario.locadoraId, locacao: { clienteId: c.id }, status: "pago" },
+        _sum: { valor: true },
+      }),
+      prisma.transacao.aggregate({
+        where: { locadoraId: usuario.locadoraId, locacao: { clienteId: c.id }, status: { not: "pago" } },
+        _sum: { valor: true },
+      }),
+    ]);
     return {
       encontrado: true,
       id: c.id,
@@ -138,7 +183,9 @@ const consultarCliente: Tool<z.ZodObject<{ termo: z.ZodString }>> = {
       cpf: c.cpf,
       telefone: c.telefone,
       email: c.email,
-      locacoes: c.locacoes.map((l) => ({
+      totalPagoHistorico: Number(totPago._sum.valor ?? 0),
+      totalEmAberto: Number(totAberto._sum.valor ?? 0),
+      locacoes: todas.map((l) => ({
         id: l.id,
         status: l.status,
         valorAluguel: Number(l.valorAluguel),
@@ -170,15 +217,34 @@ const listarMotosDisponiveis: Tool<z.ZodObject<Record<string, never>>> = {
   },
 };
 
-const reguaDeHoje: Tool<z.ZodObject<Record<string, never>>> = {
+const reguaDeHoje: Tool<
+  z.ZodObject<{ marcarTodasEnviadas: z.ZodOptional<z.ZodBoolean> }>
+> = {
   name: "regua_de_hoje",
   description:
-    "Lista as cobranças que precisam ser enviadas hoje (régua D+1, D+3, D+7). Para cada uma traz o link wa.me pronto para abrir no WhatsApp.",
-  schema: z.object({}),
-  async run(usuario) {
+    "Lista as cobranças que precisam ser enviadas hoje (régua D+1, D+3, D+7) com link wa.me pronto. " +
+    "Passe marcarTodasEnviadas=true SÓ depois de confirmar com o usuário, para registrar todas como enviadas de uma vez.",
+  schema: z.object({
+    marcarTodasEnviadas: z.boolean().optional(),
+  }),
+  async run(usuario, { marcarTodasEnviadas }) {
     const itens = await montarRegua(usuario.locadoraId, "agente");
+    let marcadas = 0;
+    if (marcarTodasEnviadas && itens.length) {
+      for (const i of itens) {
+        try {
+          await prisma.cobrancaEnviada.upsert({
+            where: { locacaoId_dia_etapa: { locacaoId: i.locacaoId, dia: i.dia, etapa: i.etapa } },
+            update: {},
+            create: { locadoraId: usuario.locadoraId, locacaoId: i.locacaoId, dia: i.dia, etapa: i.etapa },
+          });
+          marcadas++;
+        } catch {}
+      }
+    }
     return {
       total: itens.length,
+      marcadasEnviadas: marcadas,
       itens: itens.map((i) => ({
         locacaoId: i.locacaoId,
         dia: i.dia,
@@ -293,19 +359,29 @@ const registrarRecebimento: Tool<
     dia: z.ZodOptional<z.ZodString>;
     forma: z.ZodOptional<z.ZodString>;
     observacao: z.ZodOptional<z.ZodString>;
+    reembolsoManutencao: z.ZodOptional<
+      z.ZodObject<{ valor: z.ZodNumber; descricao: z.ZodString }>
+    >;
     confirmado: z.ZodOptional<z.ZodBoolean>;
   }>
 > = {
   name: "registrar_recebimento",
   description:
     "Marca o recebimento de um aluguel como pago. Identifica a locação ativa pela placa. " +
-    "Use `dia` (AAAA-MM-DD) para dizer qual vencimento está sendo quitado; se omitido, usa o próximo pagamento esperado da locação.",
+    "Use `dia` (AAAA-MM-DD) para dizer qual vencimento está sendo quitado; se omitido, usa o próximo pagamento esperado da locação. " +
+    "Use `reembolsoManutencao` quando o cliente pagou um valor abaixo do aluguel porque desconta uma manutenção que ele mesmo pagou na oficina.",
   schema: z.object({
     placa: z.string(),
     valor: z.number().nonnegative(),
     dia: z.string().optional(),
     forma: z.string().optional(),
     observacao: z.string().optional(),
+    reembolsoManutencao: z
+      .object({
+        valor: z.number().positive(),
+        descricao: z.string().min(2),
+      })
+      .optional(),
     confirmado: z.boolean().optional(),
   }),
   async run(usuario, args) {
@@ -320,6 +396,9 @@ const registrarRecebimento: Tool<
       dia,
       valor: formatBRL(args.valor),
       forma: args.forma ?? "não informada",
+      reembolsoManutencao: args.reembolsoManutencao
+        ? `${formatBRL(args.reembolsoManutencao.valor)} — ${args.reembolsoManutencao.descricao}`
+        : null,
     };
     if (!args.confirmado) {
       return {
@@ -328,9 +407,18 @@ const registrarRecebimento: Tool<
         proxima_etapa: "Confirme e chame novamente com confirmado=true.",
       };
     }
-    // reutiliza a lógica do checklist
     const { receberPagamento } = await import("@/app/(app)/checklist/actions");
-    await receberPagamento(loc.id, dia, args.valor, dia, args.forma ?? null, args.observacao ?? null);
+    await receberPagamento(
+      loc.id,
+      dia,
+      args.valor,
+      dia,
+      args.forma ?? null,
+      args.observacao ?? null,
+      args.reembolsoManutencao
+        ? { reembolso: { valor: args.reembolsoManutencao.valor, descricao: args.reembolsoManutencao.descricao } }
+        : undefined,
+    );
     return { ok: true, salvo: true, ...preview };
   },
 };
@@ -492,9 +580,564 @@ const extratoLocacao: Tool<z.ZodObject<{ placa: z.ZodString }>> = {
   },
 };
 
+const resumoDoDia: Tool<z.ZodObject<Record<string, never>>> = {
+  name: "resumo_do_dia",
+  description:
+    "Resumo operacional de hoje: régua de cobrança, próximos vencimentos de IPVA/licenciamento, alertas de rastreamento, motos no pátio. Use como primeira resposta quando o usuário perguntar 'o que preciso fazer hoje'.",
+  schema: z.object({}),
+  async run(usuario) {
+    const hoje = new Date();
+    const em7dias = addDays(hoje, 7);
+    const [regua, vencs, alertas, patio] = await Promise.all([
+      montarRegua(usuario.locadoraId, "agente").catch(() => []),
+      vencimentosDasMotos(usuario.locadoraId).then((vs) =>
+        vs.filter((v) => !v.pagoEm && v.dias <= 7),
+      ),
+      alertasRastreio(usuario.locadoraId).catch(() => []),
+      prisma.veiculo.count({ where: { locadoraId: usuario.locadoraId, status: "disponivel" } }),
+    ]);
+    const em7 = vencs.filter((v) => v.dias >= 0 && v.vencimento <= chaveDia(em7dias));
+    const atrasados = vencs.filter((v) => v.dias < 0);
+    return {
+      dia: chaveDia(hoje),
+      cobrancasParaEnviarHoje: regua.length,
+      exemplosCobranca: regua.slice(0, 5).map((r) => `${r.clienteNome} (${r.veicPlaca}) — D+${r.etapa} · ${formatBRL(r.total)}`),
+      vencimentosProximos7dias: em7.length,
+      vencimentosExemplos: em7.slice(0, 5).map((v) => `${v.placa} · ${tituloVencimento(v)} · vence em ${v.dias} dia(s)`),
+      vencimentosAtrasados: atrasados.length,
+      alertasRastreamento: alertas.length,
+      alertasExemplos: alertas.slice(0, 5).map((a) => `${a.titulo} — ${a.detalhe}`),
+      motosDisponiveisNoPatio: patio,
+    };
+  },
+};
+
+const cadastrarCliente: Tool<
+  z.ZodObject<{
+    nome: z.ZodString;
+    cpf: z.ZodString;
+    telefone: z.ZodOptional<z.ZodString>;
+    email: z.ZodOptional<z.ZodString>;
+    confirmado: z.ZodOptional<z.ZodBoolean>;
+  }>
+> = {
+  name: "cadastrar_cliente",
+  description: "Cadastra um novo cliente (CPF obrigatório). Prévia antes de salvar.",
+  schema: z.object({
+    nome: z.string().min(2),
+    cpf: z.string().min(11),
+    telefone: z.string().optional(),
+    email: z.string().email().optional(),
+    confirmado: z.boolean().optional(),
+  }),
+  async run(usuario, args) {
+    const cpf = args.cpf.replace(/\D/g, "");
+    if (cpf.length !== 11) return { ok: false, erro: "CPF precisa ter 11 dígitos." };
+    const existente = await prisma.cliente.findFirst({
+      where: { locadoraId: usuario.locadoraId, cpf },
+      select: { id: true, nome: true },
+    });
+    if (existente) return { ok: false, erro: `Já existe cliente com este CPF: ${existente.nome} (id ${existente.id}).` };
+    const tel = args.telefone?.replace(/\D/g, "") ?? null;
+    const preview = { nome: args.nome, cpf, telefone: tel, email: args.email ?? null };
+    if (!args.confirmado) {
+      return { ok: true, previa: preview, proxima_etapa: "Confirme e repita com confirmado=true." };
+    }
+    const c = await prisma.cliente.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        nome: args.nome.trim(),
+        cpf,
+        telefone: tel,
+        email: args.email ?? null,
+        criadoPorId: usuario.id,
+      },
+      select: { id: true },
+    });
+    return { ok: true, salvo: true, clienteId: c.id, ...preview };
+  },
+};
+
+const lancarDespesa: Tool<
+  z.ZodObject<{
+    valor: z.ZodNumber;
+    categoria: z.ZodOptional<z.ZodString>;
+    descricao: z.ZodString;
+    data: z.ZodOptional<z.ZodString>;
+    pago: z.ZodOptional<z.ZodBoolean>;
+    placaVeiculo: z.ZodOptional<z.ZodString>;
+    confirmado: z.ZodOptional<z.ZodBoolean>;
+  }>
+> = {
+  name: "lancar_despesa",
+  description:
+    "Lança uma despesa avulsa em Finanças. Diferente de cadastrar_manutencao: aqui não cria registro em Manutenções, só a saída financeira. Útil para combustível, contador, aluguel do escritório, etc.",
+  schema: z.object({
+    valor: z.number().positive(),
+    categoria: z.string().optional().describe(
+      "Categoria. Valores válidos: compra_pecas, seguro, rastreador, impostos, aluguel_espaco, telefone, internet, energia, folha_equipe, encargos, ipva, licenciamento, marketing, guincho, lavagem_veiculo, sistema, contabilidade, outras_saidas. Padrão: outras_saidas.",
+    ),
+    descricao: z.string().min(2),
+    data: z.string().optional(),
+    pago: z.boolean().optional(),
+    placaVeiculo: z.string().optional(),
+    confirmado: z.boolean().optional(),
+  }),
+  async run(usuario, args) {
+    const data = args.data ? parseDateOnly(args.data) : new Date();
+    const pago = args.pago ?? true;
+    let veiculoId: string | null = null;
+    if (args.placaVeiculo) {
+      const v = await acharVeiculo(usuario, args.placaVeiculo);
+      if (!v) return { ok: false, erro: `Moto ${args.placaVeiculo} não encontrada.` };
+      veiculoId = v.id;
+    }
+    const CATEGORIAS_SAIDA = new Set([
+      "compra_pecas","devolucao_caucao","seguro","rastreador","impostos","aluguel_espaco",
+      "telefone","internet","energia","folha_equipe","encargos","compra_moto","compra_carro",
+      "ipva","licenciamento","marketing","royalties","guincho","taxa_espaco","lavagem_veiculo",
+      "taxa_administrativa_financeira","fundo_marketing","sistema","contabilidade","outras_saidas",
+    ]);
+    const catSolicitada = args.categoria?.toLowerCase() ?? "outras_saidas";
+    const categoriaFinal = CATEGORIAS_SAIDA.has(catSolicitada) ? catSolicitada : "outras_saidas";
+    const obsFinal =
+      catSolicitada !== categoriaFinal
+        ? `${args.descricao} [categoria original: ${catSolicitada}]`
+        : args.descricao;
+    const preview = {
+      valor: formatBRL(args.valor),
+      categoria: categoriaFinal,
+      descricao: obsFinal,
+      data: formatDate(data),
+      pago,
+      placaVeiculo: args.placaVeiculo ?? null,
+    };
+    if (!args.confirmado) {
+      return { ok: true, previa: preview, proxima_etapa: "Confirme e repita com confirmado=true." };
+    }
+    const t = await prisma.transacao.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        tipo: "saida",
+        categoria: (categoriaFinal as unknown) as never,
+        valor: args.valor,
+        dataVencimento: data,
+        dataPagamento: pago ? data : null,
+        status: pago ? "pago" : "pendente",
+        observacao: obsFinal,
+        veiculoId,
+      },
+      select: { id: true },
+    });
+    return { ok: true, salvo: true, transacaoId: t.id, ...preview };
+  },
+};
+
+const ondeEstaMoto: Tool<z.ZodObject<{ placa: z.ZodString }>> = {
+  name: "onde_esta_a_moto",
+  description:
+    "Devolve a última posição conhecida do rastreador de uma moto (coordenadas, endereço, KM, se está parada/em movimento, há quanto tempo foi a última transmissão).",
+  schema: z.object({ placa: z.string() }),
+  async run(usuario, { placa }) {
+    const v = await acharVeiculo(usuario, placa);
+    if (!v) return { ok: false, erro: `Moto ${placa} não encontrada.` };
+    const r = await prisma.rastreioStatus.findUnique({ where: { veiculoId: v.id } });
+    if (!r) return { ok: true, placa: v.placa, rastreador: "sem rastreador ou nunca sincronizou" };
+    const minutosDesde = r.posicaoEm
+      ? Math.round((Date.now() - r.posicaoEm.getTime()) / 60000)
+      : null;
+    return {
+      ok: true,
+      placa: v.placa,
+      situacao: r.situacao,
+      ultimaPosicaoEm: r.posicaoEm?.toISOString() ?? null,
+      haQuantosMinutos: minutosDesde,
+      lat: r.lat,
+      lon: r.lon,
+      endereco: r.endereco,
+      odometroKm: r.odometroKm,
+      ignicaoLigada: r.ignicao,
+      velocidadeKmh: r.velocidade,
+      linkMapa: r.lat && r.lon ? `https://www.google.com/maps?q=${r.lat},${r.lon}` : null,
+    };
+  },
+};
+
+const vencimentosProximos: Tool<
+  z.ZodObject<{ dias: z.ZodOptional<z.ZodNumber>; placa: z.ZodOptional<z.ZodString> }>
+> = {
+  name: "vencimentos_proximos",
+  description: "Lista vencimentos de IPVA e licenciamento nos próximos N dias (padrão 30). Opcionalmente filtrado por placa.",
+  schema: z.object({
+    dias: z.number().int().min(1).max(365).optional(),
+    placa: z.string().optional(),
+  }),
+  async run(usuario, { dias, placa }) {
+    const N = dias ?? 30;
+    let vs = await vencimentosDasMotos(usuario.locadoraId);
+    if (placa) {
+      const v = await acharVeiculo(usuario, placa);
+      if (!v) return { ok: false, erro: `Moto ${placa} não encontrada.` };
+      vs = vs.filter((x) => x.veiculoId === v.id);
+    }
+    vs = vs.filter((v) => !v.pagoEm && v.dias <= N).sort((a, b) => a.dias - b.dias);
+    return {
+      ok: true,
+      total: vs.length,
+      itens: vs.map((v) => ({
+        placa: v.placa,
+        tipo: v.tipo,
+        titulo: tituloVencimento(v),
+        vencimento: v.vencimento,
+        diasAteVencer: v.dias,
+      })),
+    };
+  },
+};
+
+const marcarVencimentoPago: Tool<
+  z.ZodObject<{
+    placa: z.ZodString;
+    tipo: z.ZodString;
+    ano: z.ZodNumber;
+    parcela: z.ZodOptional<z.ZodNumber>;
+    valor: z.ZodNumber;
+    dataPagamento: z.ZodOptional<z.ZodString>;
+    confirmado: z.ZodOptional<z.ZodBoolean>;
+  }>
+> = {
+  name: "marcar_vencimento_pago",
+  description: "Dá baixa num licenciamento ou parcela de IPVA pago. tipo deve ser 'licenciamento' ou 'ipva'. Para IPVA, informe a parcela.",
+  schema: z.object({
+    placa: z.string(),
+    tipo: z.string().describe("'licenciamento' ou 'ipva'"),
+    ano: z.number().int().min(2000).max(2100),
+    parcela: z.number().int().min(0).max(12).optional(),
+    valor: z.number().nonnegative(),
+    dataPagamento: z.string().optional(),
+    confirmado: z.boolean().optional(),
+  }),
+  async run(usuario, args) {
+    const tipo = args.tipo === "licenciamento" || args.tipo === "ipva" ? args.tipo : null;
+    if (!tipo) return { ok: false, erro: "tipo deve ser 'licenciamento' ou 'ipva'" };
+    const v = await acharVeiculo(usuario, args.placa);
+    if (!v) return { ok: false, erro: `Moto ${args.placa} não encontrada.` };
+    const parcela = tipo === "ipva" ? args.parcela ?? 1 : 0;
+    const data = args.dataPagamento ? parseDateOnly(args.dataPagamento) : new Date();
+    const preview = {
+      placa: v.placa,
+      tipo,
+      ano: args.ano,
+      parcela,
+      valor: formatBRL(args.valor),
+      data: formatDate(data),
+    };
+    if (!args.confirmado) {
+      return { ok: true, previa: preview, proxima_etapa: "Confirme e repita com confirmado=true." };
+    }
+    const chave = { veiculoId_tipo_ano_parcela: { veiculoId: v.id, tipo, ano: args.ano, parcela } };
+    const anterior = await prisma.pagamentoDocumento.findUnique({ where: chave });
+    let transacaoId: string | null = anterior?.transacaoId ?? null;
+    if (args.valor > 0) {
+      const dadosTx = {
+        valor: args.valor,
+        dataPagamento: data,
+        dataVencimento: data,
+        status: "pago" as const,
+        observacao:
+          tipo === "licenciamento"
+            ? `Licenciamento ${args.ano} · ${v.placa}`
+            : `IPVA ${args.ano} parcela ${parcela} · ${v.placa}`,
+      };
+      if (transacaoId) {
+        await prisma.transacao.update({ where: { id: transacaoId }, data: dadosTx });
+      } else {
+        const t = await prisma.transacao.create({
+          data: {
+            ...dadosTx,
+            locadoraId: usuario.locadoraId,
+            veiculoId: v.id,
+            tipo: "saida",
+            categoria: ((tipo === "licenciamento" ? "licenciamento" : "ipva") as unknown) as never,
+          },
+          select: { id: true },
+        });
+        transacaoId = t.id;
+      }
+    }
+    await prisma.pagamentoDocumento.upsert({
+      where: chave,
+      update: { dataPagamento: data, valor: args.valor || null, transacaoId },
+      create: { veiculoId: v.id, tipo, ano: args.ano, parcela, dataPagamento: data, valor: args.valor || null, transacaoId },
+    });
+    return { ok: true, salvo: true, ...preview };
+  },
+};
+
+const alertasAtivos: Tool<z.ZodObject<Record<string, never>>> = {
+  name: "alertas_ativos",
+  description: "Lista os alertas ativos (o que aparece no sininho): rastreamento, documentos vencendo, financeiros.",
+  schema: z.object({}),
+  async run(usuario) {
+    const { buscarAlertas } = await import("@/lib/alertas");
+    const a = await buscarAlertas(usuario.locadoraId, usuario.id);
+    return {
+      rastreamento: a.rastreio.map((r) => ({ titulo: r.titulo, detalhe: r.detalhe, critico: r.critico })),
+      documentos: a.documentos.map((d) => ({ placa: d.placa, titulo: tituloVencimento(d), diasAteVencer: d.dias, vencimento: d.vencimento })),
+      financeiros: a.financeiro.map((f) => ({ titulo: f.titulo, detalhe: f.detalhe, valor: f.valor, dia: f.dia })),
+      total: a.rastreio.length + a.documentos.length + a.financeiro.length,
+    };
+  },
+};
+
+const motosForaDaCerca: Tool<z.ZodObject<Record<string, never>>> = {
+  name: "motos_fora_da_cerca",
+  description: "Lista as motos atualmente fora da cerca eletrônica cadastrada. Vazio = todas dentro ou cerca não configurada.",
+  schema: z.object({}),
+  async run(usuario) {
+    const loc = await prisma.locadora.findUnique({
+      where: { id: usuario.locadoraId },
+      select: { cercaLat: true, cercaLng: true, cercaRaioKm: true },
+    });
+    if (!loc?.cercaLat || !loc?.cercaLng || !loc?.cercaRaioKm) {
+      return { ok: true, cercaConfigurada: false, mensagem: "Cerca eletrônica não configurada." };
+    }
+    const raio = Number(loc.cercaRaioKm);
+    const cLat = Number(loc.cercaLat);
+    const cLng = Number(loc.cercaLng);
+    const motos = await prisma.rastreioStatus.findMany({
+      where: { locadoraId: usuario.locadoraId, lat: { not: null }, lon: { not: null } },
+      include: { veiculo: { select: { placa: true, marca: true, modelo: true } } },
+    });
+    const fora = motos
+      .map((m) => ({ m, dist: distanciaKm(cLat, cLng, m.lat!, m.lon!) }))
+      .filter((x) => x.dist > raio);
+    return {
+      ok: true,
+      cercaConfigurada: true,
+      raioKm: raio,
+      total: fora.length,
+      motos: fora.map((x) => ({
+        placa: x.m.veiculo.placa,
+        distanciaKm: Math.round(x.dist * 10) / 10,
+        endereco: x.m.endereco,
+        posicaoEm: x.m.posicaoEm?.toISOString() ?? null,
+        linkMapa: `https://www.google.com/maps?q=${x.m.lat},${x.m.lon}`,
+      })),
+    };
+  },
+};
+
+const relatorioMensal: Tool<z.ZodObject<{ mes: z.ZodOptional<z.ZodString> }>> = {
+  name: "relatorio_mensal",
+  description: "Entradas, saídas e lucro de um mês. Passe mes como AAAA-MM (padrão: mês atual). Inclui top 3 motos mais lucrativas e top 3 categorias de despesa.",
+  schema: z.object({
+    mes: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  }),
+  async run(usuario, { mes }) {
+    const [y, m] = mes ? mes.split("-").map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+    const inicio = startOfMonth(new Date(y, m - 1, 1));
+    const fim = endOfMonth(inicio);
+    const txs = await prisma.transacao.findMany({
+      where: {
+        locadoraId: usuario.locadoraId,
+        status: "pago",
+        dataPagamento: { gte: inicio, lte: fim },
+      },
+      select: { tipo: true, categoria: true, valor: true, veiculoId: true, veiculo: { select: { placa: true } } },
+    });
+    const entradas = txs.filter((t) => t.tipo === "entrada").reduce((s, t) => s + Number(t.valor), 0);
+    const saidas = txs.filter((t) => t.tipo === "saida").reduce((s, t) => s + Number(t.valor), 0);
+    const porMoto = new Map<string, { placa: string; lucro: number }>();
+    for (const t of txs) {
+      if (!t.veiculoId) continue;
+      const s = porMoto.get(t.veiculoId) ?? { placa: t.veiculo?.placa ?? "?", lucro: 0 };
+      s.lucro += (t.tipo === "entrada" ? 1 : -1) * Number(t.valor);
+      porMoto.set(t.veiculoId, s);
+    }
+    const topMotos = [...porMoto.values()].sort((a, b) => b.lucro - a.lucro).slice(0, 3);
+    const porCategoria = new Map<string, number>();
+    for (const t of txs.filter((x) => x.tipo === "saida")) {
+      porCategoria.set(t.categoria, (porCategoria.get(t.categoria) ?? 0) + Number(t.valor));
+    }
+    const topDespesas = [...porCategoria.entries()]
+      .map(([categoria, valor]) => ({ categoria, valor }))
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 3);
+    return {
+      ok: true,
+      mes: `${y}-${String(m).padStart(2, "0")}`,
+      entradas: Math.round(entradas * 100) / 100,
+      saidas: Math.round(saidas * 100) / 100,
+      lucro: Math.round((entradas - saidas) * 100) / 100,
+      motosMaisLucrativas: topMotos,
+      maioresDespesas: topDespesas,
+    };
+  },
+};
+
+const cadastrarMoto: Tool<
+  z.ZodObject<{
+    placa: z.ZodString;
+    marca: z.ZodString;
+    modelo: z.ZodString;
+    ano: z.ZodOptional<z.ZodNumber>;
+    cor: z.ZodOptional<z.ZodString>;
+    renavam: z.ZodOptional<z.ZodString>;
+    chassi: z.ZodOptional<z.ZodString>;
+    kmAtual: z.ZodOptional<z.ZodNumber>;
+    propria: z.ZodOptional<z.ZodBoolean>;
+    donoNome: z.ZodOptional<z.ZodString>;
+    vendedor: z.ZodOptional<z.ZodString>;
+    valorCompra: z.ZodOptional<z.ZodNumber>;
+    confirmado: z.ZodOptional<z.ZodBoolean>;
+  }>
+> = {
+  name: "cadastrar_moto",
+  description:
+    "Cadastra uma moto nova na frota. Campos obrigatórios: placa, marca, modelo. Campos opcionais ao gosto. " +
+    "Se a moto é de investidor (propria=false), tenta vincular pelo donoNome; se não achar, retorna lista de investidores para você escolher. " +
+    "Depois de cadastrar, chame `anexar_documento_moto` com o veiculoId para o usuário anexar o CRLV e/ou a foto.",
+  schema: z.object({
+    placa: z.string(),
+    marca: z.string(),
+    modelo: z.string(),
+    ano: z.number().int().min(1950).max(2100).optional(),
+    cor: z.string().optional(),
+    renavam: z.string().optional(),
+    chassi: z.string().optional(),
+    kmAtual: z.number().int().min(0).optional(),
+    propria: z.boolean().optional().describe("true = da locadora; false = de investidor"),
+    donoNome: z.string().optional().describe("Nome do investidor quando propria=false"),
+    vendedor: z.string().optional(),
+    valorCompra: z.number().positive().optional(),
+    confirmado: z.boolean().optional(),
+  }),
+  async run(usuario, args) {
+    const placa = args.placa.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (placa.length < 6) return { ok: false, erro: "Placa inválida." };
+    const existente = await prisma.veiculo.findFirst({
+      where: { locadoraId: usuario.locadoraId, placa },
+      select: { id: true },
+    });
+    if (existente) return { ok: false, erro: `Já existe moto com placa ${placa} (id ${existente.id}).` };
+
+    const propria = args.propria ?? true;
+    let donoId: string | null = null;
+    let investidorIdLogin: string | null = null;
+    if (!propria) {
+      if (!args.donoNome) {
+        const invs = await prisma.investidor.findMany({
+          where: { locadoraId: usuario.locadoraId },
+          select: { id: true, nome: true },
+          orderBy: { nome: "asc" },
+        });
+        return {
+          ok: false,
+          erro: "Esta moto é de investidor, mas o donoNome não foi informado.",
+          investidoresDisponiveis: invs.map((i) => i.nome),
+          proxima_etapa: "Pergunte ao usuário qual investidor é o dono e refaça a chamada com donoNome.",
+        };
+      }
+      const dono = await prisma.investidor.findFirst({
+        where: { locadoraId: usuario.locadoraId, nome: { contains: args.donoNome, mode: "insensitive" } },
+        select: { id: true, usuarioId: true, nome: true },
+      });
+      if (!dono) {
+        const invs = await prisma.investidor.findMany({
+          where: { locadoraId: usuario.locadoraId },
+          select: { nome: true },
+          orderBy: { nome: "asc" },
+        });
+        return {
+          ok: false,
+          erro: `Investidor "${args.donoNome}" não encontrado.`,
+          investidoresDisponiveis: invs.map((i) => i.nome),
+        };
+      }
+      donoId = dono.id;
+      investidorIdLogin = dono.usuarioId;
+    }
+
+    const preview = {
+      placa,
+      marca: args.marca,
+      modelo: args.modelo,
+      ano: args.ano ?? null,
+      cor: args.cor ?? null,
+      kmAtual: args.kmAtual ?? null,
+      propria,
+      dono: propria ? "Própria" : args.donoNome,
+      vendedor: args.vendedor ?? null,
+      valorCompra: args.valorCompra ? formatBRL(args.valorCompra) : null,
+    };
+    if (!args.confirmado) {
+      return { ok: true, previa: preview, proxima_etapa: "Confirme e repita com confirmado=true." };
+    }
+    const v = await prisma.veiculo.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        tipo: "moto",
+        placa,
+        marca: args.marca,
+        modelo: args.modelo,
+        ano: args.ano ?? null,
+        cor: args.cor ?? null,
+        renavam: args.renavam ?? null,
+        chassi: args.chassi ?? null,
+        kmAtual: args.kmAtual ?? null,
+        propria,
+        donoId,
+        investidorId: investidorIdLogin,
+        vendedor: args.vendedor ?? null,
+        valorCompra: args.valorCompra ?? null,
+        status: "disponivel",
+      },
+      select: { id: true },
+    });
+    return {
+      ok: true,
+      salvo: true,
+      veiculoId: v.id,
+      ...preview,
+      proxima_etapa: "Para anexar CRLV e foto, chame anexar_documento_moto com veiculoId=" + v.id,
+    };
+  },
+};
+
+const anexarDocumentoMoto: Tool<z.ZodObject<{ veiculoId: z.ZodString }>> = {
+  name: "anexar_documento_moto",
+  description:
+    "Gera um link temporário (1 hora) para uma página do app onde o usuário anexa CRLV e/ou foto da moto. Mande a URL para o usuário.",
+  schema: z.object({ veiculoId: z.string() }),
+  async run(usuario, { veiculoId }) {
+    const v = await prisma.veiculo.findFirst({
+      where: { id: veiculoId, locadoraId: usuario.locadoraId },
+      select: { id: true, placa: true },
+    });
+    if (!v) return { ok: false, erro: "Moto não encontrada." };
+    const token = gerarTokenUpload({
+      escopo: "veiculo",
+      veiculoId: v.id,
+      locadoraId: usuario.locadoraId,
+      expiraEm: Date.now() + 60 * 60 * 1000,
+    });
+    const base =
+      process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "https://app.vibratomotos.com.br";
+    return {
+      ok: true,
+      placa: v.placa,
+      url: `${base.replace(/\/$/, "")}/anexar-moto/${token}`,
+      expiraEm: "1 hora",
+      instrucao: "Abra o link no navegador. A página aceita o CRLV e a foto (pode mandar os dois ou só um).",
+    };
+  },
+};
+
 // --- registro -------------------------------------------------------
 
 export const TOOLS = [
+  resumoDoDia,
   consultarMoto,
   consultarCliente,
   listarMotosDisponiveis,
@@ -505,6 +1148,16 @@ export const TOOLS = [
   extratoLocacao,
   registrarRecebimento,
   marcarReguaEnviada,
+  cadastrarCliente,
+  lancarDespesa,
+  ondeEstaMoto,
+  vencimentosProximos,
+  marcarVencimentoPago,
+  alertasAtivos,
+  motosForaDaCerca,
+  relatorioMensal,
+  cadastrarMoto,
+  anexarDocumentoMoto,
 ] as const;
 
 export async function executarTool(

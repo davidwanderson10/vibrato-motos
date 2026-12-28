@@ -23,8 +23,12 @@ function segredo(): string {
   return s;
 }
 
+export type EscopoUpload = "manutencao" | "veiculo";
+
 export interface PayloadUpload {
-  manutencaoId: string;
+  escopo?: EscopoUpload; // default: manutencao (compat com tokens antigos)
+  manutencaoId?: string;
+  veiculoId?: string;
   locadoraId: string;
   expiraEm: number; // epoch ms
 }
@@ -44,9 +48,12 @@ export function validarTokenUpload(token: string): PayloadUpload | null {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const p = JSON.parse(b64uDecode(corpo).toString()) as PayloadUpload;
-    if (typeof p.manutencaoId !== "string" || typeof p.locadoraId !== "string") return null;
+    if (typeof p.locadoraId !== "string") return null;
     if (typeof p.expiraEm !== "number" || p.expiraEm < Date.now()) return null;
-    return p;
+    const escopo = p.escopo ?? "manutencao";
+    if (escopo === "manutencao" && typeof p.manutencaoId !== "string") return null;
+    if (escopo === "veiculo" && typeof p.veiculoId !== "string") return null;
+    return { ...p, escopo };
   } catch {
     return null;
   }

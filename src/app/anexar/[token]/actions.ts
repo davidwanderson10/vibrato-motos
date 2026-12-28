@@ -13,7 +13,9 @@ export type ResultadoAnexo =
 
 export async function receberAnexo(token: string, formData: FormData): Promise<ResultadoAnexo> {
   const p = validarTokenUpload(token);
-  if (!p) return { ok: false, erro: "Link inválido ou expirado." };
+  if (!p || (p.escopo ?? "manutencao") !== "manutencao" || !p.manutencaoId) {
+    return { ok: false, erro: "Link inválido ou expirado." };
+  }
 
   const arquivo = formData.get("arquivo");
   if (!(arquivo instanceof File) || arquivo.size === 0) {
