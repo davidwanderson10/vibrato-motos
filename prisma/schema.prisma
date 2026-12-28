@@ -155,6 +155,10 @@ model Locadora {
   moraDiaria  Decimal  @default(10) @map("mora_diaria") @db.Decimal(12, 2)
   chavePix    String?  @map("chave_pix")
   pixCidade   String   @default("Fortaleza") @map("pix_cidade")
+  // Cerca eletrônica: círculo em torno de um ponto. Vale para todas as motos.
+  cercaLat    Decimal? @map("cerca_lat") @db.Decimal(10, 7)
+  cercaLng    Decimal? @map("cerca_lng") @db.Decimal(10, 7)
+  cercaRaioKm Decimal? @map("cerca_raio_km") @db.Decimal(6, 2)
   criadoEm    DateTime @default(now()) @map("criado_em")
 
   usuarios                 Usuario[]

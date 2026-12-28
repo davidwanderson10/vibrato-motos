@@ -4,6 +4,7 @@
 import "server-only";
 import type { VeiculoStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { distanciaKm } from "@/lib/geo";
 import { contasRM, dataRM, listarVeiculosRM, placaNormal, type ContaRM, type VeiculoRM } from "@/lib/rm";
 
 /** Nome da tarefa de sincronização em tarefa_agendada. */
@@ -301,6 +302,15 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
   const agora = Date.now();
   const out: AlertaRastreio[] = [];
 
+  const loc = await prisma.locadora.findUnique({
+    where: { id: locadoraId },
+    select: { cercaLat: true, cercaLng: true, cercaRaioKm: true },
+  });
+  const cerca =
+    loc?.cercaLat != null && loc.cercaLng != null && loc.cercaRaioKm != null
+      ? { lat: Number(loc.cercaLat), lng: Number(loc.cercaLng), raio: Number(loc.cercaRaioKm) }
+      : null;
+
   // Sincronização parada ou com erro.
   for (const c of contas) {
     const ult = await prisma.rastreioExecucao.findFirst({
@@ -353,6 +363,18 @@ export async function alertasRastreio(locadoraId: string): Promise<AlertaRastrei
         critico: true,
         href,
       });
+    }
+    if (cerca && s.lat != null && s.lon != null && s.situacao === "rastreando") {
+      const d = distanciaKm(cerca.lat, cerca.lng, s.lat, s.lon);
+      if (d > cerca.raio) {
+        out.push({
+          id: `rm-cerca-${v.id}-${s.posicaoEm?.getTime() ?? 0}`,
+          titulo: `Fora da área · ${v.placa}`,
+          detalhe: `${d.toFixed(1)} km do centro${s.endereco ? ` · ${s.endereco}` : ""}`,
+          critico: true,
+          href,
+        });
+      }
     }
     if (v.status === "estoque") continue; // estoque parado sem sinal é normal
     if (s.situacao === "sem_posicao") {

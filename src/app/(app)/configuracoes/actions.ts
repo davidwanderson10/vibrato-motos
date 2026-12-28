@@ -181,3 +181,44 @@ export async function updateCobranca(
   revalidatePath("/checklist");
   return { ok: true };
 }
+
+const cercaSchema = z.object({
+  cercaLat: z
+    .string()
+    .trim()
+    .transform((v) => (v ? Number(v.replace(",", ".")) : null))
+    .refine((v) => v === null || (Number.isFinite(v) && v >= -90 && v <= 90), "Latitude inválida"),
+  cercaLng: z
+    .string()
+    .trim()
+    .transform((v) => (v ? Number(v.replace(",", ".")) : null))
+    .refine((v) => v === null || (Number.isFinite(v) && v >= -180 && v <= 180), "Longitude inválida"),
+  cercaRaioKm: z
+    .string()
+    .trim()
+    .transform((v) => (v ? Number(v.replace(",", ".")) : null))
+    .refine((v) => v === null || (Number.isFinite(v) && v > 0 && v <= 2000), "Raio deve estar entre 0 e 2000 km"),
+});
+
+/** Cerca eletrônica (opcional): se a moto estiver fora deste círculo, cai no sininho. */
+export async function updateCerca(_prev: CfgState, formData: FormData): Promise<CfgState> {
+  const usuario = await requireConfigEmpresa();
+  const parsed = cercaSchema.safeParse({
+    cercaLat: String(formData.get("cercaLat") ?? ""),
+    cercaLng: String(formData.get("cercaLng") ?? ""),
+    cercaRaioKm: String(formData.get("cercaRaioKm") ?? ""),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const d = parsed.data;
+  // Ou todos preenchidos, ou nenhum (desativa a cerca).
+  const algum = d.cercaLat !== null || d.cercaLng !== null || d.cercaRaioKm !== null;
+  const todos = d.cercaLat !== null && d.cercaLng !== null && d.cercaRaioKm !== null;
+  if (algum && !todos) return { error: "Preencha latitude, longitude e raio, ou deixe tudo em branco para desativar." };
+  await prisma.locadora.update({
+    where: { id: usuario.locadoraId },
+    data: { cercaLat: d.cercaLat, cercaLng: d.cercaLng, cercaRaioKm: d.cercaRaioKm },
+  });
+  revalidatePath("/configuracoes");
+  revalidatePath("/", "layout"); // atualiza sininho
+  return { ok: true };
+}

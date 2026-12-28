@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import {
   DadosLocadoraForm,
   CobrancaForm,
+  CercaForm,
   PerfilForm,
   EmailForm,
   SenhaForm,
@@ -84,6 +85,15 @@ export default async function ConfiguracoesPage() {
         {!investidor && (
           <div className="lg:col-span-2">
             <RmCard inicial={await statusRM()} />
+          </div>
+        )}
+        {!investidor && (
+          <div className="lg:col-span-2">
+            <CercaForm
+              cercaLat={locadora.cercaLat?.toString() ?? null}
+              cercaLng={locadora.cercaLng?.toString() ?? null}
+              cercaRaioKm={locadora.cercaRaioKm?.toString() ?? null}
+            />
           </div>
         )}
         {!investidor && (

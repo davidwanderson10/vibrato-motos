@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   updateLocadora,
   updateCobranca,
+  updateCerca,
   alterarPerfil,
   alterarEmail,
   alterarSenha,
@@ -266,6 +267,69 @@ export function CobrancaForm({
             </Field>
           </div>
           <div className="flex justify-end">
+            <Button type="submit" disabled={pending}>
+              {pending ? "Salvando..." : "Salvar"}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+
+export function CercaForm({
+  cercaLat,
+  cercaLng,
+  cercaRaioKm,
+}: {
+  cercaLat: string | null;
+  cercaLng: string | null;
+  cercaRaioKm: string | null;
+}) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState<CfgState, FormData>(updateCerca, undefined);
+  useEffect(() => {
+    if (state?.ok) router.refresh();
+  }, [state, router]);
+
+  const temCerca = cercaLat && cercaLng && cercaRaioKm;
+  const mapsUrl = temCerca ? `https://www.google.com/maps/search/?api=1&query=${cercaLat},${cercaLng}` : null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Cerca eletrônica</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form action={action}>
+          <Feedback state={state} />
+          <p className="mb-3 text-sm text-muted">
+            Define um círculo em torno de um ponto (ex.: o centro de Fortaleza). A cada
+            sincronização, se alguma moto estiver fora desse raio, cai no sininho.{" "}
+            <strong>Para desativar, apague os três campos e salve.</strong>
+            {" "}Pegue latitude e longitude no Google Maps: clique com o botão direito no
+            ponto, o primeiro item do menu copia as coordenadas.
+          </p>
+          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+            <Field label="Latitude" htmlFor="cercaLat">
+              <Input id="cercaLat" name="cercaLat" inputMode="decimal" defaultValue={cercaLat ?? ""} placeholder="-3.7580" />
+            </Field>
+            <Field label="Longitude" htmlFor="cercaLng">
+              <Input id="cercaLng" name="cercaLng" inputMode="decimal" defaultValue={cercaLng ?? ""} placeholder="-38.5105" />
+            </Field>
+            <Field label="Raio (km)" htmlFor="cercaRaioKm">
+              <Input id="cercaRaioKm" name="cercaRaioKm" inputMode="decimal" defaultValue={cercaRaioKm ?? ""} placeholder="30" />
+            </Field>
+          </div>
+          <div className="flex items-center justify-between">
+            {mapsUrl ? (
+              <a href={mapsUrl} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline">
+                Conferir o ponto no Google Maps
+              </a>
+            ) : (
+              <span />
+            )}
             <Button type="submit" disabled={pending}>
               {pending ? "Salvando..." : "Salvar"}
             </Button>
