@@ -7,6 +7,21 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, MCP-Session-Id, MCP-Protocol-Version, Accept",
+  "Access-Control-Expose-Headers": "MCP-Session-Id, MCP-Protocol-Version",
+  "Access-Control-Max-Age": "86400",
+};
+
+function withCors(res: Response): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 function buildServer() {
   const server = new McpServer(
     { name: "vibrato-motos", version: "1.0.0" },
@@ -55,10 +70,12 @@ async function handle(req: Request): Promise<Response> {
     usuario = await authenticateAgent(req);
   } catch (e) {
     const err = e as Error & { status?: number };
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: err.status ?? 500,
-      headers: { "content-type": "application/json" },
-    });
+    return withCors(
+      new Response(JSON.stringify({ error: err.message }), {
+        status: err.status ?? 500,
+        headers: { "content-type": "application/json" },
+      }),
+    );
   }
 
   const server = buildServer();
@@ -78,9 +95,12 @@ async function handle(req: Request): Promise<Response> {
       extra: { usuario },
     } as unknown as never,
   });
-  return resp;
+  return withCors(resp);
 }
 
+export async function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
 export async function POST(req: Request) {
   return handle(req);
 }
