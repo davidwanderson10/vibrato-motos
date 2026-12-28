@@ -82,7 +82,7 @@ export function cobrancaDe(
     valor: number;
     pendente?: number;
   },
-): { atraso: Atraso; total: number; whatsapp: string | null } {
+): { atraso: Atraso; total: number; whatsapp: string | null; linkPix: string | null } {
   const hoje = hojeLocal();
   const atraso = p.dia
     ? calcularAtraso(p.dia, p.valor, c.regra, hoje)
@@ -103,7 +103,7 @@ export function cobrancaDe(
     link,
     hoje,
   });
-  return { atraso, total, whatsapp: tel ? linkWhatsApp(tel, texto) : null };
+  return { atraso, total, whatsapp: tel ? linkWhatsApp(tel, texto) : null, linkPix: link };
 }
 
 export interface Atrasado {
@@ -116,6 +116,7 @@ export interface Atrasado {
   valor: number;
   atraso: Atraso;
   whatsapp: string | null;
+  linkPix: string | null;
 }
 
 /**
@@ -176,7 +177,7 @@ export async function buscarAtrasados(
       const valor = Number(l.valorAluguel);
       // Os encargos em aberto entram na cobrança do primeiro aluguel atrasado.
       const pendente = comAtraso.has(l.id) ? 0 : somaPendencias(pendencias.get(l.id));
-      const { atraso, total, whatsapp } = cobrancaDe(c, {
+      const { atraso, total, whatsapp, linkPix } = cobrancaDe(c, {
         locacaoId: l.id,
         cliente: l.cliente.nome,
         telefone: l.cliente.telefone,
@@ -187,7 +188,7 @@ export async function buscarAtrasados(
       });
       if (atraso.dias === 0) continue;
       comAtraso.add(l.id);
-      out.push({ locacaoId: l.id, dia, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor, atraso, whatsapp });
+      out.push({ locacaoId: l.id, dia, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor, atraso, whatsapp, linkPix });
     }
   }
 
@@ -202,7 +203,7 @@ export async function buscarAtrasados(
     });
     for (const l of ls) {
       const pendente = somaPendencias(pendencias.get(l.id));
-      const { atraso, total, whatsapp } = cobrancaDe(c, {
+      const { atraso, total, whatsapp, linkPix } = cobrancaDe(c, {
         locacaoId: l.id,
         cliente: l.cliente.nome,
         telefone: l.cliente.telefone,
@@ -211,7 +212,7 @@ export async function buscarAtrasados(
         valor: 0,
         pendente,
       });
-      out.push({ locacaoId: l.id, dia: null, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor: 0, atraso, whatsapp });
+      out.push({ locacaoId: l.id, dia: null, pendente, total, clienteNome: l.cliente.nome, veicPlaca: l.veiculo.placa, valor: 0, atraso, whatsapp, linkPix });
     }
   }
   return out.sort((a, b) => (a.dia ?? "0").localeCompare(b.dia ?? "0"));

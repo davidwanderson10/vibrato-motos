@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatBRL, formatDate, parseDateOnly } from "@/lib/utils";
 import { montarRegua } from "@/app/(app)/cobrar/regua";
+import { gerarTokenUpload } from "./upload-token";
 import { registrarAgenteLog } from "./log";
 import type { UsuarioComLocadora } from "./auth";
 
@@ -356,6 +357,141 @@ const marcarReguaEnviada: Tool<
   },
 };
 
+const anexarComprovante: Tool<z.ZodObject<{ manutencaoId: z.ZodString }>> = {
+  name: "anexar_comprovante_manutencao",
+  description:
+    "Gera um link que o usuário abre no navegador para anexar o comprovante (PDF ou imagem) a uma manutenção já cadastrada. " +
+    "Devolve a URL — mande ela ao usuário para que ele abra e faça o upload. O link expira em 1 hora.",
+  schema: z.object({
+    manutencaoId: z.string().describe("ID da manutenção (retornado por cadastrar_manutencao)"),
+  }),
+  async run(usuario, { manutencaoId }) {
+    const m = await prisma.manutencao.findFirst({
+      where: { id: manutencaoId, locadoraId: usuario.locadoraId },
+      select: { id: true, descricao: true, valor: true, veiculo: { select: { placa: true } } },
+    });
+    if (!m) return { ok: false, erro: "Manutenção não encontrada." };
+    const token = gerarTokenUpload({
+      manutencaoId: m.id,
+      locadoraId: usuario.locadoraId,
+      expiraEm: Date.now() + 60 * 60 * 1000,
+    });
+    const base =
+      process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "https://app.vibratomotos.com.br";
+    return {
+      ok: true,
+      url: `${base.replace(/\/$/, "")}/anexar/${token}`,
+      manutencao: {
+        placa: m.veiculo.placa,
+        descricao: m.descricao,
+        valor: formatBRL(Number(m.valor)),
+      },
+      expiraEm: "1 hora",
+      instrucao:
+        "Abra este link no navegador (celular ou computador) e selecione o arquivo. Não compartilhe o link com ninguém, ele dá acesso para anexar nesta manutenção específica.",
+    };
+  },
+};
+
+const listarManutencoes: Tool<
+  z.ZodObject<{ placa: z.ZodString; limite: z.ZodOptional<z.ZodNumber> }>
+> = {
+  name: "listar_manutencoes",
+  description:
+    "Lista o histórico de manutenções de uma moto, da mais recente para a mais antiga. Útil para evitar lançamento duplicado.",
+  schema: z.object({
+    placa: z.string(),
+    limite: z.number().int().min(1).max(50).optional().describe("Padrão: 15"),
+  }),
+  async run(usuario, { placa, limite }) {
+    const v = await acharVeiculo(usuario, placa);
+    if (!v) return { ok: false, erro: `Moto ${placa} não encontrada.` };
+    const itens = await prisma.manutencao.findMany({
+      where: { locadoraId: usuario.locadoraId, veiculoId: v.id },
+      orderBy: { data: "desc" },
+      take: limite ?? 15,
+      include: {
+        documentos: { select: { id: true } },
+        transacao: { select: { status: true, dataPagamento: true, formaPagamento: true } },
+      },
+    });
+    return {
+      ok: true,
+      placa: v.placa,
+      total: itens.length,
+      manutencoes: itens.map((m) => ({
+        id: m.id,
+        data: ymd(m.data),
+        descricao: m.descricao,
+        oficina: m.oficina,
+        valor: Number(m.valor),
+        status: m.status,
+        pagamento: m.transacao?.status === "pago" ? "paga" : "pendente",
+        formaPagamento: m.transacao?.formaPagamento ?? null,
+        kmVeiculo: m.kmVeiculo,
+        anexos: m.documentos.length,
+      })),
+    };
+  },
+};
+
+const extratoLocacao: Tool<z.ZodObject<{ placa: z.ZodString }>> = {
+  name: "extrato_locacao",
+  description:
+    "Mostra o extrato financeiro da locação ativa de uma moto: todos os vencimentos (pagos e em aberto), total pago, total em atraso.",
+  schema: z.object({ placa: z.string() }),
+  async run(usuario, { placa }) {
+    const v = await acharVeiculo(usuario, placa);
+    if (!v) return { ok: false, erro: `Moto ${placa} não encontrada.` };
+    const loc = v.locacoes[0];
+    if (!loc) return { ok: false, erro: `Moto ${v.placa} não tem locação ativa.` };
+    const txs = await prisma.transacao.findMany({
+      where: {
+        locadoraId: usuario.locadoraId,
+        locacaoId: loc.id,
+        categoria: { in: ["aluguel", "multa_atraso"] },
+      },
+      orderBy: { dataVencimento: "asc" },
+      select: {
+        id: true,
+        dataVencimento: true,
+        dataPagamento: true,
+        valor: true,
+        status: true,
+        categoria: true,
+        formaPagamento: true,
+        observacao: true,
+      },
+    });
+    const pagos = txs.filter((t) => t.status === "pago");
+    const abertos = txs.filter((t) => t.status !== "pago");
+    const soma = (ts: typeof txs) => ts.reduce((s, t) => s + Number(t.valor), 0);
+    return {
+      ok: true,
+      cliente: loc.cliente.nome,
+      placa: v.placa,
+      inicio: ymd(loc.dataInicio),
+      valorAluguel: Number(loc.valorAluguel),
+      frequencia: loc.frequenciaPagamento,
+      totais: {
+        pago: soma(pagos),
+        emAberto: soma(abertos),
+        itens: txs.length,
+      },
+      itens: txs.map((t) => ({
+        id: t.id,
+        vencimento: t.dataVencimento ? ymd(t.dataVencimento) : null,
+        pagoEm: t.dataPagamento ? ymd(t.dataPagamento) : null,
+        valor: Number(t.valor),
+        categoria: t.categoria,
+        status: t.status,
+        forma: t.formaPagamento,
+        obs: t.observacao,
+      })),
+    };
+  },
+};
+
 // --- registro -------------------------------------------------------
 
 export const TOOLS = [
@@ -364,6 +500,9 @@ export const TOOLS = [
   listarMotosDisponiveis,
   reguaDeHoje,
   cadastrarManutencao,
+  anexarComprovante,
+  listarManutencoes,
+  extratoLocacao,
   registrarRecebimento,
   marcarReguaEnviada,
 ] as const;

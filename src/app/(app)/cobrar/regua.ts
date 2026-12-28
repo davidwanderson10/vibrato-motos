@@ -140,7 +140,7 @@ export async function montarRegua(
     const k = `${a.locacaoId}|${a.dia}`;
     const etapa = etapaPendente(a.atraso.dias, mapa.get(k) ?? new Set());
     if (!etapa) continue;
-    const linkPix = a.whatsapp?.match(/https?:\/\/[^\s%]+/)?.[0] ?? null;
+    const linkPix = a.linkPix;
     const msg = textoMensagem(etapa, a, cobranca.locadora, linkPix, cobranca.regra);
     const tel = tels.get(a.locacaoId) ?? null;
     const link = tel
