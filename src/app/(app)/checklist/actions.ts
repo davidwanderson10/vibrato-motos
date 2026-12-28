@@ -37,6 +37,10 @@ export async function receberPagamento(
   opcoes?: {
     encargosEmAberto?: number; // diferença não paga (multa/mora) que fica pendente
     quitarPendencias?: boolean; // recebeu junto os encargos em aberto anteriores
+    reembolso?: {
+      valor: number; // quanto o locatário pagou por fora e descontou do aluguel
+      descricao: string; // onde foi feito, o que foi feito (vai para a descrição)
+    };
   },
 ) {
   const usuario = await requirePermissao("checklist", "editar");
@@ -117,6 +121,61 @@ export async function receberPagamento(
     }
   } else if (encargos?.status === "pendente") {
     await prisma.transacao.delete({ where: { id: encargos.id } });
+  }
+
+  // Marcador na observação para ligar a manutenção criada por reembolso ao aluguel.
+  const marcaReembolso = `[reembolso-manutencao ${dia}]`;
+  // Se já havia um reembolso neste dia, apaga: ele é recriado conforme o que foi salvo.
+  const antigo = await prisma.manutencao.findFirst({
+    where: { locadoraId: usuario.locadoraId, veiculoId: locacao.veiculoId, descricao: { contains: marcaReembolso } },
+    select: { id: true, transacaoId: true },
+  });
+  if (antigo) {
+    await prisma.manutencao.delete({ where: { id: antigo.id } });
+    if (antigo.transacaoId) await prisma.transacao.delete({ where: { id: antigo.transacaoId } }).catch(() => {});
+  }
+  const reembolso = opcoes?.reembolso;
+  if (reembolso && Number.isFinite(reembolso.valor) && reembolso.valor > 0 && reembolso.descricao.trim()) {
+    const texto = reembolso.descricao.trim().slice(0, 240);
+    // Cria a manutenção como já paga (o locatário pagou direto na oficina).
+    // A despesa casada entra em Finanças como "saida/manutencao" paga.
+    const transacao = await prisma.transacao.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        veiculoId: locacao.veiculoId,
+        locacaoId,
+        tipo: "saida",
+        categoria: "manutencao",
+        valor: Math.round(reembolso.valor * 100) / 100,
+        dataVencimento: pagoEm,
+        dataPagamento: pagoEm,
+        status: "pago",
+        observacao: `Pago pelo locatário e descontado do aluguel do dia ${dia}.`,
+      },
+    });
+    await prisma.manutencao.create({
+      data: {
+        locadoraId: usuario.locadoraId,
+        veiculoId: locacao.veiculoId,
+        data: pagoEm,
+        oficina: null,
+        descricao: `${texto} ${marcaReembolso}`,
+        valor: Math.round(reembolso.valor * 100) / 100,
+        status: "finalizada",
+        transacaoId: transacao.id,
+      },
+    });
+    // Anexa a observação do abatimento no próprio aluguel, para o histórico.
+    const alvo = existente?.id ?? (await prisma.transacao.findFirst({ where: { locadoraId: usuario.locadoraId, locacaoId, categoria: "aluguel", dataVencimento: { gte: inicio, lt: fim } }, select: { id: true } }))?.id;
+    if (alvo) {
+      const atual = (data.observacao ?? "").trim();
+      const extra = `Abatido R$ ${reembolso.valor.toFixed(2).replace(".", ",")} — ${texto}`;
+      await prisma.transacao.update({
+        where: { id: alvo },
+        data: { observacao: atual ? `${atual}\n${extra}` : extra },
+      });
+    }
+    revalidatePath("/manutencoes");
   }
 
   if (opcoes?.quitarPendencias) {

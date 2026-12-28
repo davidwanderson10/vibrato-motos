@@ -66,6 +66,9 @@ export function ReceberPagamento(props: ReceberProps) {
   const [obsManual, setObsManual] = useState(false);
   const [deixarAberto, setDeixarAberto] = useState(true);
   const [quitar, setQuitar] = useState(false);
+  const [reembolso, setReembolso] = useState(false);
+  const [reembolsoValor, setReembolsoValor] = useState("");
+  const [reembolsoDesc, setReembolsoDesc] = useState("");
 
   // Devido na data do pagamento (aluguel + multa + mora) e o que faltou.
   const devido = regra ? calcularAtraso(dia, Number(valorEsperado), regra, data) : null;
@@ -95,6 +98,9 @@ export function ReceberPagamento(props: ReceberProps) {
     setObsManual(false);
     setDeixarAberto(true);
     setQuitar(false);
+    setReembolso(false);
+    setReembolsoValor("");
+    setReembolsoDesc("");
     setOpen(true);
   }
 
@@ -110,6 +116,10 @@ export function ReceberPagamento(props: ReceberProps) {
         {
           encargosEmAberto: deixarAberto && encargosFalta > 0 ? encargosFalta : 0,
           quitarPendencias: !recebido && pendente > 0 && quitar,
+          reembolso:
+            reembolso && Number(reembolsoValor) > 0 && reembolsoDesc.trim()
+              ? { valor: Number(reembolsoValor), descricao: reembolsoDesc.trim() }
+              : undefined,
         },
       );
       setOpen(false);
@@ -266,6 +276,43 @@ export function ReceberPagamento(props: ReceberProps) {
             </span>
           </label>
         )}
+
+        <div className="mb-3 rounded-lg border border-border px-3 py-2 text-sm">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={reembolso}
+              onChange={(e) => setReembolso(e.target.checked)}
+            />
+            <span>
+              Pagou menos porque <strong>descontou uma manutenção</strong> paga direto
+              numa oficina
+            </span>
+          </label>
+          {reembolso && (
+            <div className="mt-2 grid grid-cols-1 gap-2 pl-6 sm:grid-cols-[1fr_2fr]">
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Valor (R$)"
+                value={reembolsoValor}
+                onChange={(e) => setReembolsoValor(e.target.value)}
+              />
+              <Input
+                placeholder="Onde foi feito e o que (ex.: Oficina 3 Irmãos, troca do pneu traseiro)"
+                value={reembolsoDesc}
+                onChange={(e) => setReembolsoDesc(e.target.value)}
+              />
+              <p className="text-xs text-muted sm:col-span-2">
+                Entra no histórico da moto em Manutenções como paga (pelo locatário) e
+                como despesa já quitada em Finanças. O aluguel ganha uma observação com
+                o valor abatido.
+              </p>
+            </div>
+          )}
+        </div>
 
         <Field label="Observação" htmlFor="rp-obs">
           <Input
