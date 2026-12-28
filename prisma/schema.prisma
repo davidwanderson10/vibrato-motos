@@ -803,3 +803,21 @@ model CobrancaEnviada {
   @@index([locadoraId])
   @@map("cobranca_enviada")
 }
+
+/// Log do agente (Claude MCP): toda ação executada pelo agente fica registrada
+/// aqui para auditoria. Inclui a ferramenta chamada, os argumentos e o resultado.
+model AgenteLog {
+  id         String   @id @default(cuid())
+  locadoraId String   @map("locadora_id")
+  usuarioId  String?  @map("usuario_id")
+  ferramenta String
+  argumentos Json
+  resultado  String?  @db.Text
+  erro       String?  @db.Text
+  origem     String   @default("claude-mcp")
+  criadoEm   DateTime @default(now()) @map("criado_em")
+
+  @@index([locadoraId, criadoEm])
+  @@index([ferramenta])
+  @@map("agente_log")
+}
