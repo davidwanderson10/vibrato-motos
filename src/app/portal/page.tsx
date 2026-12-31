@@ -230,8 +230,8 @@ export default async function PortalPage() {
         {pagos.length === 0 ? (
           <p className="py-2 text-sm text-muted">Nenhum pagamento registrado ainda.</p>
         ) : (
-          <ul className="divide-y divide-border text-sm">
-            {pagos.slice(0, 12).map((p) => (
+          <ul className="max-h-80 divide-y divide-border overflow-y-auto pr-1 text-sm">
+            {pagos.map((p) => (
               <li key={p.id} className="flex justify-between py-2">
                 <span>
                   {p.dataVencimento ? `Venc. ${formatDate(p.dataVencimento)}` : "Aluguel"}
@@ -243,6 +243,9 @@ export default async function PortalPage() {
               </li>
             ))}
           </ul>
+        )}
+        {pagos.length > 6 && (
+          <p className="pt-2 text-xs text-muted">Role para ver os anteriores · {pagos.length} pagamentos no total.</p>
         )}
       </Secao>
 
