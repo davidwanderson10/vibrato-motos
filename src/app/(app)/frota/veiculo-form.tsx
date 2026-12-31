@@ -32,6 +32,7 @@ export interface VeiculoDTO {
   proprietario: string | null;
   donoId: string | null;
   crlvNome: string | null;
+  crlvChave: string | null;
   pixChave: string | null;
   pixTitular: string | null;
   modeloIds: string[]; // modelos de contrato que a moto pode usar

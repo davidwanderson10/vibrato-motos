@@ -47,6 +47,10 @@ export default async function ClientesPage({
         select: { veiculo: { select: { placa: true } } },
         take: 1,
       },
+      documentos: {
+        select: { id: true, nome: true, chave: true, compartilhado: true },
+        orderBy: { criadoEm: "desc" },
+      },
     },
     orderBy: { nome: "asc" },
   });
@@ -199,6 +203,15 @@ export default async function ClientesPage({
                               : "—",
                           },
                           { label: "Situação", value: clienteStatusLabel[c.status] },
+                        ]}
+                        anexos={c.documentos.map((d) => ({ nome: d.nome, chave: d.chave, tipo: d.compartilhado ? "compartilhado no portal" : null }))}
+                        sections={[
+                          {
+                            titulo: "Locação ativa",
+                            linhas: c.locacoes.length
+                              ? c.locacoes.map((l) => `Moto ${l.veiculo.placa}`)
+                              : [],
+                          },
                         ]}
                       />
                       {podeEditar && <EditarClienteButton cliente={dto} />}

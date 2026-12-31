@@ -453,9 +453,9 @@ export default async function FinancasPage({
                           { label: "Forma", value: t.formaPagamento ? formaPagamentoLabel[t.formaPagamento] : "—" },
                           { label: "Conta", value: t.contaBancaria?.banco },
                           { label: "Vínculo", value: vinculo },
-                          { label: "Comprovante", value: t.comprovanteUrl ? "Sim" : "—" },
                           { label: "Observação", value: t.observacao },
                         ]}
+                        anexos={t.comprovanteUrl ? [{ nome: "Comprovante", chave: t.comprovanteUrl, tipo: "Comprovante" }] : []}
                       />
                       {(podeEditar || podeExcluir) && (
                         <RowActions

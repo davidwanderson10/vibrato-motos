@@ -90,8 +90,18 @@ export default async function FrotaPage({
     include: {
       modelosContrato: { select: { id: true } },
       rastreio: { select: { situacao: true, posicaoEm: true } },
+      documentos: { select: { id: true, nome: true, chave: true, compartilhado: true }, orderBy: { criadoEm: "desc" } },
     },
   });
+  const anexosPorVeiculo = new Map<string, { nome: string; chave: string; tipo?: string | null }[]>();
+  for (const v of veiculos) {
+    const lista: { nome: string; chave: string; tipo?: string | null }[] = [];
+    if (v.crlvChave) lista.push({ nome: v.crlvNome ?? "CRLV", chave: v.crlvChave, tipo: "CRLV" });
+    for (const d of v.documentos) {
+      lista.push({ nome: d.nome, chave: d.chave, tipo: d.compartilhado ? "compartilhado" : null });
+    }
+    anexosPorVeiculo.set(v.id, lista);
+  }
   const modelosContrato = await prisma.modeloContrato.findMany({
     where: { locadoraId: usuario.locadoraId },
     select: { id: true, nome: true },
@@ -199,6 +209,7 @@ export default async function FrotaPage({
     proprietario: v.proprietario,
     donoId: v.donoId,
     crlvNome: v.crlvNome,
+    crlvChave: v.crlvChave,
     pixChave: v.pixChave,
     pixTitular: v.pixTitular,
     modeloIds: v.modelosContrato.map((m) => m.id),
@@ -342,7 +353,7 @@ export default async function FrotaPage({
               </div>
 
               <div className="mt-3 flex justify-end gap-1 border-t border-border pt-2">
-                <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
+                <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} anexos={anexosPorVeiculo.get(v.id) ?? []} />
                 {podeEditar && <EditarVeiculoButton veiculo={v} opcoes={opcoes} />}
                 {podeExcluir && <DeleteVeiculoButton id={v.id} placa={v.placa} />}
               </div>
@@ -396,7 +407,7 @@ export default async function FrotaPage({
                 </Td>
                 <Td>
                   <div className="flex justify-end gap-1">
-                    <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} />
+                    <ViewButton title={`Veículo ${v.placa}`} rows={rowsVeiculo(v)} anexos={anexosPorVeiculo.get(v.id) ?? []} />
                     {podeEditar && <EditarVeiculoButton veiculo={v} opcoes={opcoes} />}
                     {podeExcluir && <DeleteVeiculoButton id={v.id} placa={v.placa} />}
                   </div>

@@ -233,7 +233,13 @@ export default async function ManutencoesPage({
                       <ViewButton
                         title={`Manutenção — ${m.veiculo.placa}`}
                         rows={[
-                          { label: "Moto", value: m.veiculo.placa },
+                          { label: "Moto", value: `${m.veiculo.placa} · ${m.veiculo.marca ?? ""} ${m.veiculo.modelo ?? ""}`.trim() },
+                          {
+                            label: "Dono",
+                            value: m.veiculo.propria
+                              ? "Própria"
+                              : m.veiculo.investidor?.nome ?? m.veiculo.proprietario ?? "—",
+                          },
                           { label: "Data", value: formatDate(m.data) },
                           { label: "KM", value: m.kmVeiculo?.toLocaleString("pt-BR") },
                           { label: "Oficina", value: m.oficina },
@@ -241,8 +247,15 @@ export default async function ManutencoesPage({
                           { label: "Peças / serviços", value: m.pecasServicos },
                           { label: "Valor", value: formatBRL(m.valor.toString()) },
                           { label: "Situação", value: manutencaoStatusLabel[m.status] },
-                          { label: "Anexos", value: `${m.documentos.length}` },
+                          {
+                            label: "Pagamento",
+                            value:
+                              m.transacao?.status === "pago"
+                                ? `Pago${m.transacao.formaPagamento ? ` · ${m.transacao.formaPagamento}` : ""}`
+                                : "Pendente",
+                          },
                         ]}
+                        anexos={m.documentos.map((d) => ({ nome: d.nome, chave: d.chave }))}
                       />
                       {podeEditar && (
                         <EditarManutencaoButton veiculos={veiculoOpts} contas={contaOpts} manutencao={dto} />

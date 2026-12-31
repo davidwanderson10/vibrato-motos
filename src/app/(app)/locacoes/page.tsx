@@ -65,7 +65,16 @@ export default async function LocacoesPage({
         },
       },
       documentos: {
-        select: { id: true, nome: true },
+        select: { id: true, nome: true, chave: true },
+        orderBy: { criadoEm: "desc" },
+      },
+      contratos: {
+        select: {
+          id: true,
+          numero: true,
+          criadoEm: true,
+          documento: { select: { nome: true, chave: true } },
+        },
         orderBy: { criadoEm: "desc" },
       },
     },
@@ -311,6 +320,16 @@ export default async function LocacoesPage({
                         { label: "Caução parcelada", value: l.caucaoParcelada ? "Sim" : "Não" },
                         { label: "Situação", value: locacaoStatusLabel[l.status] },
                         { label: "Encerramento", value: formatDate(l.dataEncerramento) },
+                      ]}
+                      anexos={[
+                        ...l.contratos
+                          .filter((c) => c.documento)
+                          .map((c) => ({
+                            nome: c.documento!.nome,
+                            chave: c.documento!.chave,
+                            tipo: `Contrato ${c.numero}`,
+                          })),
+                        ...l.documentos.map((d) => ({ nome: d.nome, chave: d.chave })),
                       ]}
                     />
                     {podeEditar && (
