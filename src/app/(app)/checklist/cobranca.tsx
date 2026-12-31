@@ -21,12 +21,13 @@ export interface DadosCobranca {
   pixCidade: string;
   locadora: string;
   origem: string; // https://host do app, para montar o link de pagamento
+  cobrarDesde: Date | null; // aluguéis vencidos antes disso são ignorados
 }
 
 export async function dadosCobranca(locadoraId: string, origem: string): Promise<DadosCobranca> {
   const l = await prisma.locadora.findUniqueOrThrow({
     where: { id: locadoraId },
-    select: { nome: true, multaAtraso: true, moraDiaria: true, chavePix: true, pixCidade: true },
+    select: { nome: true, multaAtraso: true, moraDiaria: true, chavePix: true, pixCidade: true, cobrarDesde: true },
   });
   return {
     regra: { multa: Number(l.multaAtraso), moraDia: Number(l.moraDiaria) },
@@ -34,6 +35,7 @@ export async function dadosCobranca(locadoraId: string, origem: string): Promise
     pixCidade: l.pixCidade,
     locadora: l.nome,
     origem,
+    cobrarDesde: l.cobrarDesde,
   };
 }
 
@@ -132,7 +134,9 @@ export async function buscarAtrasados(
 ): Promise<Atrasado[]> {
   const [y, m, d] = hojeLocal().split("-").map(Number);
   const hoje = new Date(y, m - 1, d);
-  const inicio = subDays(hoje, janela);
+  let inicio = subDays(hoje, janela);
+  // Respeita a data de corte configurada na locadora (nada antes disso vira atraso).
+  if (c.cobrarDesde && c.cobrarDesde > inicio) inicio = c.cobrarDesde;
   const ontem = subDays(hoje, 1);
 
   const locacoes = await prisma.locacao.findMany({

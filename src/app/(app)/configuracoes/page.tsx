@@ -74,6 +74,7 @@ export default async function ConfiguracoesPage() {
               moraDiaria={locadora.moraDiaria.toString()}
               chavePix={locadora.chavePix}
               pixCidade={locadora.pixCidade}
+              cobrarDesde={locadora.cobrarDesde ? locadora.cobrarDesde.toISOString().slice(0, 10) : null}
             />
           </div>
         )}

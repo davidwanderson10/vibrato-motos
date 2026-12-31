@@ -224,11 +224,13 @@ export function CobrancaForm({
   moraDiaria,
   chavePix,
   pixCidade,
+  cobrarDesde,
 }: {
   multaAtraso: string;
   moraDiaria: string;
   chavePix: string | null;
   pixCidade: string;
+  cobrarDesde: string | null;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<CfgState, FormData>(
@@ -266,6 +268,13 @@ export function CobrancaForm({
               <Input id="pixCidade" name="pixCidade" required defaultValue={pixCidade} />
             </Field>
           </div>
+          <Field label="Cobrar aluguéis a partir de" htmlFor="cobrarDesde">
+            <Input id="cobrarDesde" name="cobrarDesde" type="date" defaultValue={cobrarDesde ?? ""} />
+            <p className="mt-1 text-xs text-muted">
+              Vencimentos anteriores a esta data não aparecem como atrasados no portal
+              nem no checklist. Deixe em branco para considerar todo o histórico.
+            </p>
+          </Field>
           <div className="flex justify-end">
             <Button type="submit" disabled={pending}>
               {pending ? "Salvando..." : "Salvar"}

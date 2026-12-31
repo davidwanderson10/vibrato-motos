@@ -159,7 +159,10 @@ model Locadora {
   cercaLat    Decimal? @map("cerca_lat") @db.Decimal(10, 7)
   cercaLng    Decimal? @map("cerca_lng") @db.Decimal(10, 7)
   cercaRaioKm Decimal? @map("cerca_raio_km") @db.Decimal(6, 2)
-  criadoEm    DateTime @default(now()) @map("criado_em")
+  // Data de início da cobrança: aluguéis vencidos antes disso são ignorados
+  // (não geram "atrasado" no portal nem no checklist).
+  cobrarDesde DateTime? @map("cobrar_desde") @db.Date
+  criadoEm    DateTime  @default(now()) @map("criado_em")
 
   usuarios                 Usuario[]
   veiculos                 Veiculo[]

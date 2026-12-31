@@ -155,6 +155,11 @@ const cobrancaSchema = z.object({
   moraDiaria: z.coerce.number({ message: "Mora inválida" }).min(0),
   chavePix: strNull,
   pixCidade: z.string().trim().min(1, "Informe a cidade do Pix"),
+  cobrarDesde: z
+    .string()
+    .trim()
+    .transform((v) => (v ? new Date(v + "T00:00:00") : null))
+    .refine((v) => v === null || !isNaN(v.getTime()), "Data inválida"),
 });
 
 /** Regra de encargos por atraso e chave Pix usada nas cobranças. */
@@ -169,6 +174,7 @@ export async function updateCobranca(
     moraDiaria: num("moraDiaria"),
     chavePix: String(formData.get("chavePix") ?? "").trim(),
     pixCidade: String(formData.get("pixCidade") ?? "").trim(),
+    cobrarDesde: String(formData.get("cobrarDesde") ?? "").trim(),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };

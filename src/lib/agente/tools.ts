@@ -228,7 +228,8 @@ const reguaDeHoje: Tool<
     marcarTodasEnviadas: z.boolean().optional(),
   }),
   async run(usuario, { marcarTodasEnviadas }) {
-    const itens = await montarRegua(usuario.locadoraId, "agente");
+    const base = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "https://app.vibratomotos.com.br").replace(/\/$/, "");
+    const itens = await montarRegua(usuario.locadoraId, base);
     let marcadas = 0;
     if (marcarTodasEnviadas && itens.length) {
       for (const i of itens) {
@@ -589,7 +590,10 @@ const resumoDoDia: Tool<z.ZodObject<Record<string, never>>> = {
     const hoje = new Date();
     const em7dias = addDays(hoje, 7);
     const [regua, vencs, alertas, patio] = await Promise.all([
-      montarRegua(usuario.locadoraId, "agente").catch(() => []),
+      montarRegua(
+        usuario.locadoraId,
+        (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "https://app.vibratomotos.com.br").replace(/\/$/, ""),
+      ).catch(() => []),
       vencimentosDasMotos(usuario.locadoraId).then((vs) =>
         vs.filter((v) => !v.pagoEm && v.dias <= 7),
       ),
