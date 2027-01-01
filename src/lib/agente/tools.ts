@@ -1138,6 +1138,86 @@ const anexarDocumentoMoto: Tool<z.ZodObject<{ veiculoId: z.ZodString }>> = {
   },
 };
 
+// --- acessos ao portal ----------------------------------------------
+
+const acessosPortal: Tool<
+  z.ZodObject<{
+    filtro: z.ZodOptional<z.ZodString>;
+  }>
+> = {
+  name: "acessos_portal",
+  description:
+    "Lista a situação de acesso ao portal do locatário de cada cliente com locação ativa. " +
+    "Mostra se já entrou, se a senha ainda é o CPF, quando foi o último acesso e se está bloqueado por tentativas. " +
+    "filtro opcional: 'entrou' | 'pendente' (senha ainda é CPF) | 'bloqueado' | 'nunca' (nunca acessou). Sem filtro lista todos.",
+  schema: z.object({ filtro: z.string().optional() }),
+  async run(usuario, { filtro }) {
+    const clientes = await prisma.cliente.findMany({
+      where: {
+        locadoraId: usuario.locadoraId,
+        locacoes: { some: { status: "ativa" } },
+      },
+      select: {
+        id: true,
+        nome: true,
+        cpf: true,
+        telefone: true,
+        portalSenhaHash: true,
+        portalAceiteEm: true,
+        portalUltimoAcesso: true,
+        portalBloqueadoAte: true,
+        locacoes: {
+          where: { status: "ativa" },
+          select: { veiculo: { select: { placa: true } } },
+          take: 1,
+        },
+      },
+      orderBy: { nome: "asc" },
+    });
+
+    const agora = new Date();
+    const itens = clientes.map((c) => {
+      const ativo = !!(c.portalSenhaHash && c.portalAceiteEm);
+      const bloqueado = !!(c.portalBloqueadoAte && c.portalBloqueadoAte > agora);
+      return {
+        clienteId: c.id,
+        nome: c.nome,
+        cpf: c.cpf,
+        telefone: c.telefone,
+        placa: c.locacoes[0]?.veiculo.placa ?? null,
+        situacao: ativo ? "entrou" : "pendente",
+        nuncaAcessou: !c.portalUltimoAcesso,
+        ultimoAcesso: c.portalUltimoAcesso?.toISOString() ?? null,
+        bloqueado,
+        bloqueadoAte: c.portalBloqueadoAte?.toISOString() ?? null,
+      };
+    });
+
+    const f = (filtro ?? "").toLowerCase().trim();
+    const filtrados =
+      f === "entrou"
+        ? itens.filter((i) => i.situacao === "entrou")
+        : f === "pendente"
+          ? itens.filter((i) => i.situacao === "pendente")
+          : f === "bloqueado"
+            ? itens.filter((i) => i.bloqueado)
+            : f === "nunca"
+              ? itens.filter((i) => i.nuncaAcessou)
+              : itens;
+
+    return {
+      resumo: {
+        total: itens.length,
+        entraram: itens.filter((i) => i.situacao === "entrou").length,
+        pendentes: itens.filter((i) => i.situacao === "pendente").length,
+        nuncaAcessaram: itens.filter((i) => i.nuncaAcessou).length,
+        bloqueados: itens.filter((i) => i.bloqueado).length,
+      },
+      itens: filtrados,
+    };
+  },
+};
+
 // --- registro -------------------------------------------------------
 
 export const TOOLS = [
@@ -1162,6 +1242,7 @@ export const TOOLS = [
   relatorioMensal,
   cadastrarMoto,
   anexarDocumentoMoto,
+  acessosPortal,
 ] as const;
 
 export async function executarTool(

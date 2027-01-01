@@ -15,6 +15,7 @@ import {
   FolderArchive,
   Settings,
   Handshake,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import type { Screen } from "@/lib/permissoes";
@@ -39,6 +40,7 @@ export const navItems: NavItem[] = [
   { href: "/projecao", label: "Previsão de caixa", icon: LineChart, key: "financas" },
   { href: "/manutencoes", label: "Manutenções", icon: Wrench, key: "manutencoes" },
   { href: "/clientes", label: "Clientes", icon: Users, key: "clientes" },
+  { href: "/portal-locatarios", label: "Portal dos locatários", icon: Smartphone, key: "clientes" },
   { href: "/documentos", label: "Documentos", icon: FolderArchive, key: "documentos" },
   { href: "/investidores", label: "Investidores", icon: Handshake, key: "investidores" },
   { href: "/usuarios", label: "Usuários", icon: UserCog, key: "usuarios" },
